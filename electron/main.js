@@ -48,14 +48,36 @@ ipcMain.handle('db:get-products', () => {
 });
 
 // Add product
+// Add product (or Update if exists)
 ipcMain.handle('db:add-product', (event, product) => {
   try {
-    const insert = db.prepare(`
-      INSERT INTO products (name, barcode, buy_price, sell_price, stock_qty)
-      VALUES (@name, @barcode, @buy_price, @sell_price, @stock_qty)
-    `);
-    const info = insert.run(product);
-    return { success: true, id: info.lastInsertRowid };
+    // Check if product with this barcode already exists
+    const existing = db.prepare('SELECT id, stock_qty FROM products WHERE barcode = ?').get(product.barcode);
+
+    if (existing) {
+      // Logic for existing product: Update details + Increment Stock
+      const update = db.prepare(`
+        UPDATE products SET 
+          name = @name,
+          buy_price = @buy_price,
+          sell_price = @sell_price,
+          stock_qty = stock_qty + @stock_qty
+        WHERE id = @id
+      `);
+      
+      update.run({ ...product, id: existing.id });
+      return { success: true, action: 'updated', id: existing.id };
+
+    } else {
+      // Logic for new product: Insert
+      const insert = db.prepare(`
+        INSERT INTO products (name, barcode, buy_price, sell_price, stock_qty)
+        VALUES (@name, @barcode, @buy_price, @sell_price, @stock_qty)
+      `);
+      const info = insert.run(product);
+      return { success: true, action: 'created', id: info.lastInsertRowid };
+    }
+
   } catch (err) {
     console.error('Add product error:', err);
     return { success: false, error: err.message };
