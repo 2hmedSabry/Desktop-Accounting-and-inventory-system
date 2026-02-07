@@ -1,0 +1,185 @@
+const { app, BrowserWindow, ipcMain } = require('electron');
+const path = require('path');
+const db = require('./db.js');
+
+let mainWindow;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  if (process.env.NODE_ENV === 'development') {
+    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.webContents.openDevTools();
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  }
+}
+
+app.whenReady().then(() => {
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+// --- IPC Handlers for Database ---
+
+// Get all products
+ipcMain.handle('db:get-products', () => {
+  const stmt = db.prepare('SELECT * FROM products ORDER BY name ASC');
+  return stmt.all();
+});
+
+// Add product
+ipcMain.handle('db:add-product', (event, product) => {
+  try {
+    const insert = db.prepare(`
+      INSERT INTO products (name, barcode, buy_price, sell_price, stock_qty)
+      VALUES (@name, @barcode, @buy_price, @sell_price, @stock_qty)
+    `);
+    const info = insert.run(product);
+    return { success: true, id: info.lastInsertRowid };
+  } catch (err) {
+    console.error('Add product error:', err);
+    return { success: false, error: err.message };
+  }
+});
+
+// Update product
+ipcMain.handle('db:update-product', (event, product) => {
+  try {
+    const update = db.prepare(`
+      UPDATE products SET 
+        name = @name, 
+        barcode = @barcode, 
+        buy_price = @buy_price, 
+        sell_price = @sell_price, 
+        stock_qty = @stock_qty
+      WHERE id = @id
+    `);
+    update.run(product);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// Delete product
+ipcMain.handle('db:delete-product', (event, id) => {
+  try {
+    const checkStock = db.prepare('SELECT stock_qty FROM products WHERE id = ?').get(id);
+    if (checkStock && checkStock.stock_qty > 0) {
+      return { success: false, error: 'Cannot delete product with stock > 0' };
+    }
+    const del = db.prepare('DELETE FROM products WHERE id = ?');
+    del.run(id);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// Search product
+ipcMain.handle('db:search-product', (event, query) => {
+  const stmt = db.prepare(`
+    SELECT * FROM products 
+    WHERE name LIKE ? OR barcode LIKE ?
+  `);
+  // For barcode exact match is prioritised usually, butLIKE works for partial matches too if needed.
+  // Using exact match for barcode if query is just numbers might be better but LIKE is flexible.
+  return stmt.all(`%${query}%`, `%${query}%`);
+});
+
+// Create Sale (Transaction)
+ipcMain.handle('db:create-sale', (event, { items, total, payment_type }) => {
+  const insertSale = db.prepare('INSERT INTO sales (total, payment_type) VALUES (?, ?)');
+  const insertItem = db.prepare('INSERT INTO sales_items (sale_id, product_id, qty, price) VALUES (?, ?, ?, ?)');
+  const updateStock = db.prepare('UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?');
+  const insertMovement = db.prepare('INSERT INTO inventory_movements (product_id, type, qty, reference_id) VALUES (?, ?, ?, ?)');
+
+  const transaction = db.transaction((items, total, payment_type) => {
+    const saleInfo = insertSale.run(total, payment_type);
+    const saleId = saleInfo.lastInsertRowid;
+
+    for (const item of items) {
+      insertItem.run(saleId, item.id, item.qty, item.sell_price);
+      updateStock.run(item.qty, item.id);
+      insertMovement.run(item.id, 'OUT', item.qty, saleId);
+    }
+    return saleId;
+  });
+
+  try {
+    const saleId = transaction(items, total, payment_type);
+    return { success: true, saleId };
+  } catch (err) {
+    console.error('Transaction failed', err);
+    return { success: false, error: err.message };
+  }
+});
+
+// Get sales (simple report)
+ipcMain.handle('db:get-sales-report', (event) => {
+    const stmt = db.prepare(`
+        SELECT s.id, s.date, s.total, s.payment_type, 
+               (SELECT count(si.id) FROM sales_items si WHERE si.sale_id = s.id) as items_count
+        FROM sales s 
+        ORDER BY s.date DESC 
+        LIMIT 100
+    `);
+    return stmt.all();
+});
+
+// Get inventory movements
+ipcMain.handle('db:get-inventory-movements', (event) => {
+  const stmt = db.prepare(`
+    SELECT m.*, p.name as product_name 
+    FROM inventory_movements m
+    JOIN products p ON m.product_id = p.id
+    ORDER BY m.date DESC
+    LIMIT 100
+  `);
+  return stmt.all();
+});
+
+// Backup Database
+ipcMain.handle('db:create-backup', async () => {
+  const { dialog } = require('electron');
+  const fs = require('fs');
+  
+  const { filePath } = await dialog.showSaveDialog({
+    title: 'حفظ نسخة احتياطية',
+    defaultPath: `eagle-backup-${new Date().toISOString().split('T')[0]}.sqlite`,
+    filters: [{ name: 'SQLite Database', extensions: ['sqlite'] }]
+  });
+
+  if (filePath) {
+    try {
+      // Flush WAL to ensure data is in the main file (checkpoint)
+      db.pragma('wal_checkpoint(RESTART)');
+      // Copy the file
+      fs.copyFileSync(db.name, filePath);
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  }
+  return { canceled: true };
+});

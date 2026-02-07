@@ -1,0 +1,62 @@
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  
+  #printable-receipt, #printable-receipt *, #printable-area, #printable-area * {
+    visibility: visible;
+  }
+
+  #printable-receipt, #printable-area {
+    display: block !important; /* Force display for printing */
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: white;
+    color: black;
+    font-size: 14px; /* Slightly larger for clarity */
+    font-family: 'Courier New', monospace; 
+  }
+
+  /* Receipt Specific Styles */
+  .receipt-container, #printable-area {
+    padding: 10px;
+    max-width: 80mm; 
+    margin: 0 auto;
+    text-align: center;
+  }
+
+  .receipt-header {
+    border-bottom: 1px dashed black;
+    margin-bottom: 10px;
+    padding-bottom: 5px;
+  }
+
+  .receipt-table {
+    width: 100%;
+    margin-bottom: 10px;
+    border-collapse: collapse;
+  }
+  
+  .receipt-table th, .receipt-table td {
+    text-align: right;
+    border-bottom: 1px dashed #ddd; /* Light dashed for items */
+    padding: 2px 0;
+  }
+
+  /* Force LTR numbers for prices if needed, or keep RTL context */
+  .price-col {
+    direction: ltr;
+    text-align: left;
+  }
+
+  .receipt-footer {
+    border-top: 1px dashed black;
+    margin-top: 10px;
+    padding-top: 5px;
+    font-weight: bold;
+  }
+}

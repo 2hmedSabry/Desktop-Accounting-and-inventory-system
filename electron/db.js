@@ -1,0 +1,59 @@
+const Database = require('better-sqlite3');
+const path = require('path');
+const { app } = require('electron');
+
+const dbPath = process.env.NODE_ENV === 'development'
+  ? './local_db.sqlite'
+  : path.join(app.getPath('userData'), 'local_db.sqlite');
+
+const db = new Database(dbPath, { verbose: console.log });
+db.pragma('journal_mode = WAL');
+
+// Initialize tables
+const initDb = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      barcode TEXT UNIQUE NOT NULL,
+      buy_price REAL,
+      sell_price REAL,
+      stock_qty INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS sales (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date DATETIME DEFAULT CURRENT_TIMESTAMP,
+      total REAL,
+      payment_type TEXT DEFAULT 'cash'
+    );
+
+    CREATE TABLE IF NOT EXISTS sales_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sale_id INTEGER,
+      product_id INTEGER,
+      qty INTEGER,
+      price REAL,
+      FOREIGN KEY(sale_id) REFERENCES sales(id),
+      FOREIGN KEY(product_id) REFERENCES products(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS inventory_movements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER,
+      type TEXT, -- IN, OUT, ADJUST
+      qty INTEGER,
+      date DATETIME DEFAULT CURRENT_TIMESTAMP,
+      reference_id INTEGER, -- e.g. sale_id or purchase_id
+      FOREIGN KEY(product_id) REFERENCES products(id)
+    );
+     
+    CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
+    CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
+  `);
+};
+
+initDb();
+
+module.exports = db;
