@@ -118,6 +118,25 @@ ipcMain.handle('db:delete-product', (event, id) => {
   }
 });
 
+// Bulk Delete products
+ipcMain.handle('db:bulk-delete-products', (event, ids) => {
+  try {
+    const placeholders = ids.map(() => '?').join(',');
+    const checkStock = db.prepare(`SELECT id FROM products WHERE id IN (${placeholders}) AND stock_qty > 0`).all(...ids);
+    
+    if (checkStock.length > 0) {
+      return { success: false, error: `لا يمكن حذف ${checkStock.length} منتج لديهم مخزون > 0` };
+    }
+    
+    const del = db.prepare(`DELETE FROM products WHERE id IN (${placeholders})`);
+    const result = del.run(...ids);
+    return { success: true, deletedCount: result.changes };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+
 // Search product
 ipcMain.handle('db:search-product', (event, query) => {
   const stmt = db.prepare(`

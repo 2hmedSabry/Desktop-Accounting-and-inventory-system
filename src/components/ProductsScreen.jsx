@@ -527,12 +527,37 @@ const ProductsScreen = () => {
           }}>
             <strong style={{ color: '#1e40af' }}>تم تحديد {selectedProducts.size} منتج</strong>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button className="btn btn-danger" onClick={() => {
-                if(window.confirm(`هل أنت متأكد من حذف ${selectedProducts.size} منتج؟`)) {
-                   // Bulk Delete Logic (To be implemented in API)
-                   alert('سيتم تنفيذ الحذف الجماعي قريباً');
+              <button className="btn btn-primary" onClick={async () => {
+                // Bulk Print Barcodes
+                const selectedProductsData = products.filter(p => selectedProducts.has(p.id));
+                if (selectedProductsData.length === 0) return;
+                
+                // Print each product sequentially
+                for (const product of selectedProductsData) {
+                  setPrintProduct(product);
+                  await new Promise(resolve => setTimeout(resolve, 300));
+                  handlePrint();
+                  await new Promise(resolve => setTimeout(resolve, 500));
+                }
+                
+                alert(`✅ تم طباعة ${selectedProductsData.length} باركود`);
+              }}>🖨️ طباعة الباركود</button>
+              
+              <button className="btn btn-danger" onClick={async () => {
+                if(window.confirm(`⚠️ هل أنت متأكد من حذف ${selectedProducts.size} منتج؟\n\nملاحظة: لن يتم حذف المنتجات التي لديها مخزون.`)) {
+                   const idsArray = Array.from(selectedProducts);
+                   const res = await window.api.bulkDeleteProducts(idsArray);
+                   
+                   if (res.success) {
+                     alert(`✅ تم حذف ${res.deletedCount} منتج بنجاح!`);
+                     setSelectedProducts(new Set());
+                     refreshProducts();
+                   } else {
+                     alert('❌ ' + res.error);
+                   }
                 }
               }}>🗑️ حذف المحدد</button>
+              
               <button className="btn btn-secondary" onClick={() => setSelectedProducts(new Set())}>إلغاء التحديد</button>
             </div>
           </div>

@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('api', {
   addProduct: (product) => ipcRenderer.invoke('db:add-product', product),
   updateProduct: (product) => ipcRenderer.invoke('db:update-product', product),
   deleteProduct: (id) => ipcRenderer.invoke('db:delete-product', id),
+  bulkDeleteProducts: (ids) => ipcRenderer.invoke('db:bulk-delete-products', ids),
   searchProduct: (query) => ipcRenderer.invoke('db:search-product', query),
   
   createSale: (saleData) => ipcRenderer.invoke('db:create-sale', saleData),
