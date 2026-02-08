@@ -13,6 +13,17 @@ contextBridge.exposeInMainWorld('api', {
   getInventoryMovements: () => ipcRenderer.invoke('db:get-inventory-movements'),
   createBackup: () => ipcRenderer.invoke('db:create-backup'),
   
+  // Expenses
+  getExpenses: () => ipcRenderer.invoke('db:get-expenses'),
+  addExpense: (expense) => ipcRenderer.invoke('db:add-expense', expense),
+  deleteExpense: (id) => ipcRenderer.invoke('db:delete-expense', id),
+  
+  // Promotions / Scheduled Discounts
+  getPromotions: () => ipcRenderer.invoke('db:get-promotions'),
+  addPromotion: (promo) => ipcRenderer.invoke('db:add-promotion', promo),
+  deletePromotion: (id) => ipcRenderer.invoke('db:delete-promotion', id),
+  getActivePromotions: () => ipcRenderer.invoke('db:get-active-promotions'),
+  
   // Expose useful utils if needed
   onScan: (callback) => ipcRenderer.on('scan-barcode', callback),
 });

@@ -224,3 +224,48 @@ ipcMain.handle('db:create-backup', async () => {
   }
   return { canceled: true };
 });
+// Expenses Handlers
+ipcMain.handle('db:get-expenses', () => {
+  const stmt = db.prepare('SELECT * FROM expenses ORDER BY date DESC');
+  return stmt.all();
+});
+
+ipcMain.handle('db:add-expense', (event, expense) => {
+  try {
+    const stmt = db.prepare('INSERT INTO expenses (title, amount, category, notes, date) VALUES (?, ?, ?, ?, ?)');
+    stmt.run(expense.title, expense.amount, expense.category, expense.notes, expense.date || new Date().toISOString());
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('db:delete-expense', (event, id) => {
+  db.prepare('DELETE FROM expenses WHERE id = ?').run(id);
+  return { success: true };
+});
+
+// Promotions/Scheduled Discounts Handlers
+ipcMain.handle('db:get-promotions', () => {
+  return db.prepare('SELECT * FROM promotions ORDER BY start_date DESC').all();
+});
+
+ipcMain.handle('db:add-promotion', (event, promo) => {
+  try {
+    const stmt = db.prepare('INSERT INTO promotions (name, discount_value, type, start_date, end_date) VALUES (?, ?, ?, ?, ?)');
+    stmt.run(promo.name, promo.discount_value, promo.type, promo.start_date, promo.end_date);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('db:delete-promotion', (event, id) => {
+  db.prepare('DELETE FROM promotions WHERE id = ?').run(id);
+  return { success: true };
+});
+
+ipcMain.handle('db:get-active-promotions', () => {
+  const now = new Date().toISOString();
+  return db.prepare('SELECT * FROM promotions WHERE is_active = 1 AND start_date <= ? AND end_date >= ?').all(now, now);
+});

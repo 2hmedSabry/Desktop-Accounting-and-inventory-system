@@ -8,6 +8,7 @@ import ProductsScreen from './components/ProductsScreen';
 import InventoryScreen from './components/InventoryScreen';
 import ReportsScreen from './components/ReportsScreen';
 import SettingsScreen from './components/SettingsScreen';
+import ExpensesScreen from './components/ExpensesScreen';
 
 const Sidebar = () => (
   <div className="sidebar" style={{ textAlign: 'center' }}>
@@ -23,6 +24,9 @@ const Sidebar = () => (
     </NavLink>
     <NavLink to="/reports" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
       📈 التقارير
+    </NavLink>
+    <NavLink to="/expenses" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+      💸 المصروفات
     </NavLink>
     <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
       ⚙️ الإعدادات
@@ -42,6 +46,7 @@ const App = () => {
               <Route path="/products" element={<ProductsScreen />} />
               <Route path="/inventory" element={<InventoryScreen />} />
               <Route path="/reports" element={<ReportsScreen />} />
+              <Route path="/expenses" element={<ExpensesScreen />} />
               <Route path="/settings" element={<SettingsScreen />} />
             </Routes>
           </div>

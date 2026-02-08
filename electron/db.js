@@ -49,6 +49,25 @@ const initDb = () => {
       FOREIGN KEY(product_id) REFERENCES products(id)
     );
      
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      amount REAL NOT NULL,
+      category TEXT,
+      date DATETIME DEFAULT CURRENT_TIMESTAMP,
+      notes TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS promotions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      discount_value REAL NOT NULL,
+      type TEXT DEFAULT 'amount', -- 'amount' or 'percent'
+      start_date DATETIME NOT NULL,
+      end_date DATETIME NOT NULL,
+      is_active INTEGER DEFAULT 1
+    );
+
     CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
     CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
   `);
@@ -59,5 +78,21 @@ const initDb = () => {
 };
 
 initDb();
+
+// Explicitly ensure expenses table exists (extra safety)
+try {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      amount REAL NOT NULL,
+      category TEXT,
+      date DATETIME DEFAULT CURRENT_TIMESTAMP,
+      notes TEXT
+    );
+  `);
+} catch(e) {
+  console.error("Error creating expenses table:", e);
+}
 
 module.exports = db;
