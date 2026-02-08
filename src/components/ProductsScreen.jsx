@@ -94,12 +94,7 @@ const ProductsScreen = () => {
       if (res.success) {
         setNewProduct({ name: '', barcode: '', buy_price: '', sell_price: '', stock_qty: '' });
         refreshProducts();
-        
-        if (res.action === 'updated') {
-            alert('✅ تم تحديث بيانات المنتج وإضافة الكمية الجديدة للمخزون!');
-        } else {
-            // alert('✅ تم إضافة المنتج الجديد بنجاح'); // Optional: shorter feedback if needed
-        }
+        alert('✅ تم إضافة المنتج الجديد بنجاح');
       } else {
         alert('❌ خطأ: ' + res.error);
       }
@@ -132,7 +127,8 @@ const ProductsScreen = () => {
         ...editForm,
         buy_price: parseFloat(editForm.buy_price) || 0,
         sell_price: parseFloat(editForm.sell_price) || 0,
-        stock_qty: parseInt(editForm.stock_qty) || 0
+        category: editForm.category || '',
+        min_stock_level: parseInt(editForm.min_stock_level) || 0
       });
       
       if (res.success) {
@@ -256,7 +252,7 @@ const ProductsScreen = () => {
       {/* 1. Header & Stats */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
         <div>
-           <h2 style={{ margin: 0, fontSize: '1.8rem', color: '#111827' }}>المخزون والمنتجات</h2>
+           <h2 style={{ margin: 0, fontSize: '1.8rem', color: '#111827' }}>🔖 تعريف وتكويد الأصناف</h2>
            <p style={{ margin: '0.5rem 0 0 0', color: '#6b7280' }}>إدارة شاملة لجميع الأصناف والمتابعة الحية</p>
         </div>
         <button 
@@ -295,7 +291,7 @@ const ProductsScreen = () => {
       {/* 2. Add Form (Collapsible) */}
       {showAddForm && (
         <div className="card fade-in" style={{ marginBottom: '2rem', border: '1px solid var(--primary)', background: '#f8fafc' }}>
-          <h3 style={{ marginTop: 0, marginBottom: '1.5rem', color: 'var(--primary)' }}>✨ بيانات المنتج وتحديث المخزون</h3>
+          <h3 style={{ marginTop: 0, marginBottom: '1.5rem', color: 'var(--primary)' }}>✨ تعريف صنف جديد بكود مخصص</h3>
           <form onSubmit={handleAddSubmit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', alignItems: 'end' }}>
             
             <div className="form-group">
@@ -339,7 +335,7 @@ const ProductsScreen = () => {
             </div>
 
             <div className="form-group">
-              <label>الكمية (رصيد افتتاحي / إضافة)</label>
+              <label>الرصيد الافتتاحي (أول مرة فقط)</label>
               <input name="stock_qty" type="number" value={newProduct.stock_qty} onChange={handleAddChange} className="input" placeholder="0" />
             </div>
 
@@ -563,7 +559,7 @@ const ProductsScreen = () => {
           </div>
         )}
 
-        <div className="table-container">
+        <div className="table-container expandable">
           <table className="table">
             <thead>
               <tr>
@@ -703,7 +699,7 @@ const ProductsScreen = () => {
                       {visibleColumns.stock_qty && (
                         <td style={{ textAlign: 'center' }}>
                           {isEditing ? (
-                            <input name="stock_qty" type="number" value={editForm.stock_qty} onChange={handleEditChange} className="input-sm" style={{width: '60px', textAlign: 'center'}} />
+                             <div style={{ fontSize: '0.8rem', color: '#9ca3af' }}>تعديل من شاشة المخزن</div>
                           ) : (
                             <span 
                                 className={`status-badge ${stockStatus}`} 

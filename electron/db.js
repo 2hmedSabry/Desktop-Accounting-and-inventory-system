@@ -86,6 +86,21 @@ const initDb = () => {
   // Migrations for new features (Category & Custom Low Stock)
   try { db.prepare("ALTER TABLE products ADD COLUMN category TEXT").run(); } catch(e) {}
   try { db.prepare("ALTER TABLE products ADD COLUMN min_stock_level INTEGER DEFAULT 5").run(); } catch(e) {}
+  
+  // Migration: Add cost_price to sales_items for accurate profit calculation
+  try { db.prepare("ALTER TABLE sales_items ADD COLUMN cost_price REAL DEFAULT 0").run(); } catch(e) {}
+  
+  // Migration: Add notes column to inventory_movements for better tracking
+  try { db.prepare("ALTER TABLE inventory_movements ADD COLUMN notes TEXT").run(); } catch(e) {}
+
+  // Migration: Add returned_qty to sales_items for product returns
+  try { db.prepare("ALTER TABLE sales_items ADD COLUMN returned_qty INTEGER DEFAULT 0").run(); } catch(e) {}
+
+  // Migration: Add status to sales for cancellation (completed, cancelled)
+  try { db.prepare("ALTER TABLE sales ADD COLUMN status TEXT DEFAULT 'completed'").run(); } catch(e) {}
+
+  // Ensure admin password setting exists
+  try { db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('admin_password', '1234')").run(); } catch(e) {}
 };
 
 initDb();

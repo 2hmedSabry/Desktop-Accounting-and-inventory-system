@@ -121,15 +121,6 @@ body {
 }
 
 /* Modern Table Enhancements */
-.table-container {
-    background: white;
-    border-radius: 12px;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    max-height: 70vh; /* Allow scrolling */
-    overflow-y: auto;
-}
 
 .table {
   width: 100%;
@@ -447,9 +438,16 @@ body {
     background: white;
     border-radius: 0 0 12px 12px;
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-    overflow: hidden;
     border: 1px solid var(--border);
     border-top: none;
+    max-height: 70vh; 
+    overflow-y: auto;
+}
+
+/* Specialized class for full-height tables (like Products page) */
+.table-container.expandable {
+    max-height: none; 
+    overflow-y: visible;
 }
 
 .table thead th {
@@ -461,6 +459,14 @@ body {
     font-weight: 600;
     padding: 1rem;
     border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0; /* Standard for internal scrolls */
+    z-index: 10;
+}
+
+/* Adjust sticky top for expandable tables using main page scroll */
+.expandable .table thead th {
+    top: -2rem; 
 }
 
 .table tbody tr:hover { background-color: #f9fafb; }
@@ -502,4 +508,26 @@ body {
   .no-print {
     display: none !important;
   }
+}
+
+/* Modals & Overlays */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 2000;
+    animation: fadeIn 0.2s ease-out;
+}
+
+.hover-row:hover {
+    background-color: #f1f5f9 !important;
+    transform: scale(1.002);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
 }

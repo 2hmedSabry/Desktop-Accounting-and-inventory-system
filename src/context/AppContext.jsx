@@ -7,6 +7,7 @@ export const AppProvider = ({ children }) => {
   const [cart, setCart] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [userRole, setUserRole] = useState('employee'); // 'employee' or 'admin'
 
   // Load products on mount
   const refreshProducts = async () => {
@@ -73,6 +74,19 @@ export const AppProvider = ({ children }) => {
     } catch (err) {
       return { success: false, error: err.message };
     }
+  };
+
+  const login = async (pin) => {
+    const res = await window.api.verifyAdmin(pin);
+    if (res.success) {
+       setUserRole('admin');
+       return true;
+    }
+    return false;
+  };
+
+  const logout = () => {
+    setUserRole('employee');
   };
 
   // --- Barcode Scanner Logic ---
@@ -142,7 +156,11 @@ export const AppProvider = ({ children }) => {
       clearCart,
       total,
       checkout,
-      loading
+      loading,
+      userRole,
+      isAdmin: userRole === 'admin',
+      login,
+      logout
     }}>
       {children}
     </AppContext.Provider>

@@ -5,7 +5,8 @@ const SettingsScreen = () => {
         store_name: '',
         store_address: '',
         store_phone: '',
-        receipt_footer: ''
+        receipt_footer: '',
+        admin_password: ''
     });
     const [status, setStatus] = useState('');
     const [loading, setLoading] = useState(true);
@@ -112,9 +113,26 @@ const SettingsScreen = () => {
                 {/* System & Backup */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                     <div className="card">
-                        <h3 style={{ marginTop: 0, marginBottom: '1rem' }}>💾 الأمان والنسخ الاحتياطي</h3>
+                        <h3 style={{ marginTop: 0, marginBottom: '1rem' }}>🔐 الحماية والأمان</h3>
+                        <div className="form-group" style={{ marginBottom: '1rem' }}>
+                            <label>رمز دخول المدير (Admin PIN)</label>
+                            <input 
+                                type="text" 
+                                className="input" 
+                                maxLength="8"
+                                value={settings.admin_password}
+                                onChange={(e) => setSettings({...settings, admin_password: e.target.value})}
+                                style={{ letterSpacing: '0.2rem', fontWeight: 'bold' }}
+                                placeholder="1234"
+                            />
+                            <small style={{ color: '#6b7280' }}>هذا الرمز يُستخدم للدخول لشاشات الإدارة والتقارير</small>
+                        </div>
+                    </div>
+
+                    <div className="card">
+                        <h3 style={{ marginTop: 0, marginBottom: '1rem' }}>💾 النسخ الاحتياطي</h3>
                         <p style={{ color: '#6b7280', fontSize: '0.9rem', lineHeight: '1.6' }}>
-                            قم بحفظ نسخة احتياطية من قاعدة البيانات بانتظام لضمان عدم فقدان بيانات المنتجات والمبيعات في حالة حدوث مشكلة تقنية.
+                            قم بحفظ نسخة احتياطية من قاعدة البيانات بانتظام لضمان عدم فقدان بيانات المنتجات والمبيعات.
                         </p>
                         <button 
                             className="btn btn-secondary" 

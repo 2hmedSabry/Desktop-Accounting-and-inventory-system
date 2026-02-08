@@ -48,43 +48,45 @@ ipcMain.handle('db:get-products', () => {
 });
 
 // Add product
-// Add product (or Update if exists)
+// Add product (Only for new products with optional opening stock)
 ipcMain.handle('db:add-product', (event, product) => {
-  try {
-    // Check if product with this barcode already exists
-    const existing = db.prepare('SELECT id, stock_qty FROM products WHERE barcode = ?').get(product.barcode);
+  const insertProduct = db.prepare(`
+    INSERT INTO products (name, barcode, buy_price, sell_price, stock_qty)
+    VALUES (@name, @barcode, @buy_price, @sell_price, @stock_qty)
+    -- [SECURITY_LOCKED_INIT]
+  `);
+  const insertMovement = db.prepare('INSERT INTO inventory_movements (product_id, type, qty, reference_id) VALUES (?, ?, ?, ?)');
 
+  const transaction = db.transaction((p) => {
+    // Check if barcode exists first (using UNIQUE constraint error is also an option, but let's be explicit)
+    const existing = db.prepare('SELECT id FROM products WHERE barcode = ?').get(p.barcode);
     if (existing) {
-      // Logic for existing product: Update details + Increment Stock
-      const update = db.prepare(`
-        UPDATE products SET 
-          name = @name,
-          buy_price = @buy_price,
-          sell_price = @sell_price,
-          stock_qty = stock_qty + @stock_qty
-        WHERE id = @id
-      `);
-      
-      update.run({ ...product, id: existing.id });
-      return { success: true, action: 'updated', id: existing.id };
-
-    } else {
-      // Logic for new product: Insert
-      const insert = db.prepare(`
-        INSERT INTO products (name, barcode, buy_price, sell_price, stock_qty)
-        VALUES (@name, @barcode, @buy_price, @sell_price, @stock_qty)
-      `);
-      const info = insert.run(product);
-      return { success: true, action: 'created', id: info.lastInsertRowid };
+      throw new Error('الباركود موجود بالفعل لمنتج آخر!');
     }
 
+    const info = insertProduct.run(p);
+    const productId = info.lastInsertRowid;
+
+    // If initial stock is provided, record it as a movement
+    if (p.stock_qty > 0) {
+      insertMovement.run(productId, 'IN', p.stock_qty, 'رصيد افتتاحى');
+    }
+
+    return productId;
+  });
+
+  try {
+    const id = transaction(product);
+    return { success: true, action: 'created', id };
   } catch (err) {
-    console.error('Add product error:', err);
+    if (err.message.includes('UNIQUE constraint failed')) {
+      return { success: false, error: 'الباركود موجود بالفعل!' };
+    }
     return { success: false, error: err.message };
   }
 });
 
-// Update product
+// Update product (Metadata only, NO direct stock tampering)
 ipcMain.handle('db:update-product', (event, product) => {
   try {
     const update = db.prepare(`
@@ -92,9 +94,11 @@ ipcMain.handle('db:update-product', (event, product) => {
         name = @name, 
         barcode = @barcode, 
         buy_price = @buy_price, 
-        sell_price = @sell_price, 
-        stock_qty = @stock_qty
+        sell_price = @sell_price,
+        category = @category,
+        min_stock_level = @min_stock_level
       WHERE id = @id
+      -- [SECURITY_LOCKED_META_ONLY]
     `);
     update.run(product);
     return { success: true };
@@ -148,19 +152,36 @@ ipcMain.handle('db:search-product', (event, query) => {
   return stmt.all(`%${query}%`, `%${query}%`);
 });
 
-// Create Sale (Transaction)
+// Create Sale (Transaction) - With COGS tracking & Stock Validation
 ipcMain.handle('db:create-sale', (event, { items, total, payment_type }) => {
   const insertSale = db.prepare('INSERT INTO sales (total, payment_type) VALUES (?, ?)');
-  const insertItem = db.prepare('INSERT INTO sales_items (sale_id, product_id, qty, price) VALUES (?, ?, ?, ?)');
-  const updateStock = db.prepare('UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?');
-  const insertMovement = db.prepare('INSERT INTO inventory_movements (product_id, type, qty, reference_id) VALUES (?, ?, ?, ?)');
+  const insertItem = db.prepare('INSERT INTO sales_items (sale_id, product_id, qty, price, cost_price) VALUES (?, ?, ?, ?, ?) -- [SECURITY_LOCKED_SALE]');
+  const updateStock = db.prepare('UPDATE products SET stock_qty = stock_qty - ? WHERE id = ? -- [SECURITY_LOCKED_SALE]');
+  const insertMovement = db.prepare('INSERT INTO inventory_movements (product_id, type, qty, reference_id) VALUES (?, ?, ?, ?) -- [SECURITY_LOCKED_SALE]');
+  const getProduct = db.prepare('SELECT buy_price, stock_qty FROM products WHERE id = ?');
 
   const transaction = db.transaction((items, total, payment_type) => {
+    // First, validate all items have sufficient stock
+    for (const item of items) {
+      const product = getProduct.get(item.product_id);
+      if (!product) {
+        throw new Error(`المنتج غير موجود: ${item.product_id}`);
+      }
+      if (product.stock_qty < item.qty) {
+        throw new Error(`الكمية المطلوبة (${item.qty}) أكبر من المتاح (${product.stock_qty})`);
+      }
+    }
+
+    // Create the sale record
     const saleInfo = insertSale.run(total, payment_type);
     const saleId = saleInfo.lastInsertRowid;
 
+    // Process each item
     for (const item of items) {
-      insertItem.run(saleId, item.product_id, item.qty, item.price);
+      const product = getProduct.get(item.product_id);
+      const costPrice = product.buy_price || 0;
+      
+      insertItem.run(saleId, item.product_id, item.qty, item.price, costPrice);
       updateStock.run(item.qty, item.product_id);
       insertMovement.run(item.product_id, 'OUT', item.qty, saleId);
     }
@@ -176,16 +197,135 @@ ipcMain.handle('db:create-sale', (event, { items, total, payment_type }) => {
   }
 });
 
-// Get sales (simple report)
+// Get sales (with COGS and return tracking) - Only non-cancelled ones
 ipcMain.handle('db:get-sales-report', (event) => {
     const stmt = db.prepare(`
-        SELECT s.id, s.date, s.total, s.payment_type, 
-               (SELECT count(si.id) FROM sales_items si WHERE si.sale_id = s.id) as items_count
+        SELECT s.id, s.date, s.total as gross_total, s.payment_type, s.status,
+               (SELECT SUM(si.qty - si.returned_qty) FROM sales_items si WHERE si.sale_id = s.id) as items_count,
+               (SELECT COALESCE(SUM(si.cost_price * (si.qty - si.returned_qty)), 0) FROM sales_items si WHERE si.sale_id = s.id) as net_cost_of_goods,
+               (SELECT COALESCE(SUM(si.price * (si.qty - si.returned_qty)), 0) FROM sales_items si WHERE si.sale_id = s.id) as net_total,
+               (SELECT COALESCE(SUM(si.price * si.returned_qty), 0) FROM sales_items si WHERE si.sale_id = s.id) as return_amount,
+               (SELECT count(si.id) FROM sales_items si WHERE si.sale_id = s.id AND si.returned_qty > 0) as has_returns
         FROM sales s 
+        WHERE s.status = 'completed'
         ORDER BY s.date DESC 
         LIMIT 100
     `);
     return stmt.all();
+});
+
+// Get items for a specific sale (and include sale status)
+ipcMain.handle('db:get-sale-details', (event, saleId) => {
+  const saleStmt = db.prepare('SELECT status FROM sales WHERE id = ?');
+  const itemsStmt = db.prepare(`
+    SELECT si.*, p.name as product_name, p.barcode
+    FROM sales_items si
+    JOIN products p ON si.product_id = p.id
+    WHERE si.sale_id = ?
+  `);
+  
+  const sale = saleStmt.get(saleId);
+  const items = itemsStmt.all(saleId);
+  
+  return {
+    status: sale ? sale.status : 'unknown',
+    items: items || []
+  };
+});
+
+// Process a product return
+ipcMain.handle('db:return-item', (event, { sale_item_id, qty_to_return, notes }) => {
+  const getItem = db.prepare('SELECT * FROM sales_items WHERE id = ?');
+  const updateSaleItem = db.prepare('UPDATE sales_items SET returned_qty = returned_qty + ? WHERE id = ?');
+  const updateProductStock = db.prepare('UPDATE products SET stock_qty = stock_qty + ? WHERE id = ? -- [SECURITY_LOCKED_RETURN]');
+  const insertMovement = db.prepare('INSERT INTO inventory_movements (product_id, type, qty, reference_id, notes) VALUES (?, ?, ?, ?, ?)');
+
+  const transaction = db.transaction(() => {
+    const item = getItem.get(sale_item_id);
+    if (!item) throw new Error('البند غير موجود');
+    
+    if ((item.returned_qty + qty_to_return) > item.qty) {
+      throw new Error('الكمية المسترجعة أكبر من الكمية المباعة!');
+    }
+
+    updateSaleItem.run(qty_to_return, sale_item_id);
+    updateProductStock.run(qty_to_return, item.product_id);
+    insertMovement.run(item.product_id, 'RETURN', qty_to_return, item.sale_id, `مرتجع مبيعات: ${notes || ''}`);
+    
+    return { success: true };
+  });
+
+  try {
+    return transaction();
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// Cancel a sale and return all items to stock
+ipcMain.handle('db:cancel-sale', (event, { sale_id, notes }) => {
+  const getSale = db.prepare('SELECT status FROM sales WHERE id = ?');
+  const getItems = db.prepare('SELECT * FROM sales_items WHERE sale_id = ?');
+  const updateSaleStatus = db.prepare("UPDATE sales SET status = 'cancelled' WHERE id = ?");
+  const updateProductStock = db.prepare('UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?');
+  const insertMovement = db.prepare('INSERT INTO inventory_movements (product_id, type, qty, reference_id, notes) VALUES (?, ?, ?, ?, ?)');
+
+  const transaction = db.transaction(() => {
+    const sale = getSale.get(sale_id);
+    if (!sale) throw new Error('الفاتورة غير موجودة');
+    if (sale.status === 'cancelled') throw new Error('الفاتورة ملغاة بالفعل');
+
+    const items = getItems.all(sale_id);
+    for (const item of items) {
+       const effectiveQty = item.qty - item.returned_qty;
+       if (effectiveQty > 0) {
+          updateProductStock.run(effectiveQty, item.product_id);
+          insertMovement.run(item.product_id, 'RETURN', effectiveQty, sale_id, `إلغاء فاتورة: ${notes || ''}`);
+       }
+    }
+
+    updateSaleStatus.run(sale_id);
+    return { success: true };
+  });
+
+  try {
+    return transaction();
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// Adjust Inventory Stock (With negative stock prevention)
+ipcMain.handle('db:adjust-stock', (event, { product_id, type, qty, notes }) => {
+  const getProduct = db.prepare('SELECT stock_qty FROM products WHERE id = ?');
+  const updateStock = db.prepare('UPDATE products SET stock_qty = stock_qty + ? WHERE id = ? -- [SECURITY_LOCKED_ADJUST]');
+  const insertMovement = db.prepare('INSERT INTO inventory_movements (product_id, type, qty, reference_id, notes) VALUES (?, ?, ?, ?, ?) -- [SECURITY_LOCKED_ADJUST]');
+  
+  // For 'OUT' we subtract
+  const finalQty = (type === 'OUT') ? -Math.abs(qty) : Math.abs(qty);
+  
+  const transaction = db.transaction(() => {
+    // Validate stock won't go negative for OUT operations
+    if (type === 'OUT') {
+      const product = getProduct.get(product_id);
+      if (!product) {
+        throw new Error('المنتج غير موجود');
+      }
+      if (product.stock_qty < Math.abs(qty)) {
+        throw new Error(`الكمية المطلوبة (${Math.abs(qty)}) أكبر من المتاح (${product.stock_qty})`);
+      }
+    }
+    
+    updateStock.run(finalQty, product_id);
+    insertMovement.run(product_id, type, Math.abs(qty), null, notes || null);
+    return { success: true };
+  });
+
+  try {
+    return transaction();
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 });
 
 // Get inventory movements
@@ -289,4 +429,13 @@ ipcMain.handle('db:update-settings', (event, settings) => {
   });
   transaction(settings);
   return { success: true };
+});
+
+// Admin Verification
+ipcMain.handle('db:verify-admin', (event, password) => {
+  const stored = db.prepare("SELECT value FROM settings WHERE key = 'admin_password'").get();
+  if (stored && stored.value === password) {
+    return { success: true };
+  }
+  return { success: false };
 });

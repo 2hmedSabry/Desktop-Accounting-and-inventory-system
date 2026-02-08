@@ -10,7 +10,12 @@ contextBridge.exposeInMainWorld('api', {
   
   createSale: (saleData) => ipcRenderer.invoke('db:create-sale', saleData),
   getSalesReport: () => ipcRenderer.invoke('db:get-sales-report'),
+  getSaleDetails: (saleId) => ipcRenderer.invoke('db:get-sale-details', saleId),
+  returnItem: (data) => ipcRenderer.invoke('db:return-item', data),
+  cancelSale: (data) => ipcRenderer.invoke('db:cancel-sale', data),
+  verifyAdmin: (password) => ipcRenderer.invoke('db:verify-admin', password),
   getInventoryMovements: () => ipcRenderer.invoke('db:get-inventory-movements'),
+  adjustStock: (data) => ipcRenderer.invoke('db:adjust-stock', data),
   createBackup: () => ipcRenderer.invoke('db:create-backup'),
   
   // Expenses
