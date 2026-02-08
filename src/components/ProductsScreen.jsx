@@ -158,8 +158,33 @@ const ProductsScreen = () => {
     }
   };
 
-  // --- Filtering & Stats ---
+  // --- Filtering, Sorting & Stats ---
   const [filterType, setFilterType] = useState('ALL'); // ALL, LOW_STOCK, OUT_OF_STOCK
+  const [sortConfig, setSortConfig] = useState({ key: 'id', direction: 'desc' });
+  const [selectedProducts, setSelectedProducts] = useState(new Set());
+
+  const handleSort = (key) => {
+    let direction = 'asc';
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc';
+    }
+    setSortConfig({ key, direction });
+  };
+
+  const toggleSelect = (id) => {
+    const newSelected = new Set(selectedProducts);
+    if (newSelected.has(id)) newSelected.delete(id);
+    else newSelected.add(id);
+    setSelectedProducts(newSelected);
+  };
+
+  const handleSelectAll = (e) => {
+    if (e.target.checked) {
+      setSelectedProducts(new Set(filteredProducts.map(p => p.id)));
+    } else {
+      setSelectedProducts(new Set());
+    }
+  };
 
   const filteredProducts = useMemo(() => {
     let result = products;
@@ -168,25 +193,39 @@ const ProductsScreen = () => {
     if (searchTerm) {
       const lower = searchTerm.toLowerCase();
       result = result.filter(p => 
-        p.name.toLowerCase().includes(lower) || 
-        p.barcode.includes(lower)
+        (p.name && p.name.toLowerCase().includes(lower)) || 
+        (p.barcode && p.barcode.includes(lower)) ||
+        (p.category && p.category.toLowerCase().includes(lower))
       );
     }
 
     // 2. Category/Status Filter
     if (filterType === 'LOW_STOCK') {
-      result = result.filter(p => p.stock_qty > 0 && p.stock_qty <= 5);
+      result = result.filter(p => p.stock_qty > 0 && p.stock_qty <= (p.min_stock_level || 5));
     } else if (filterType === 'OUT_OF_STOCK') {
       result = result.filter(p => p.stock_qty === 0);
     }
 
+    // 3. Sorting
+    if (sortConfig.key) {
+      result = [...result].sort((a, b) => {
+        if (a[sortConfig.key] < b[sortConfig.key]) {
+          return sortConfig.direction === 'asc' ? -1 : 1;
+        }
+        if (a[sortConfig.key] > b[sortConfig.key]) {
+          return sortConfig.direction === 'asc' ? 1 : -1;
+        }
+        return 0;
+      });
+    }
+
     return result;
-  }, [products, searchTerm, filterType]);
+  }, [products, searchTerm, filterType, sortConfig]);
 
   // Statistics
   const stats = useMemo(() => {
     const totalItems = products.length;
-    const lowStockItems = products.filter(p => p.stock_qty <= 5).length;
+    const lowStockItems = products.filter(p => p.stock_qty <= (p.min_stock_level || 5)).length; 
     const totalValue = products.reduce((sum, p) => sum + (p.buy_price * p.stock_qty), 0);
     return { totalItems, lowStockItems, totalValue };
   }, [products]);
@@ -197,6 +236,7 @@ const ProductsScreen = () => {
   const [visibleColumns, setVisibleColumns] = useState({
     name: true,
     barcode: true,
+    category: true,
     buy_price: true,
     sell_price: true,
     stock_qty: true,
@@ -312,23 +352,95 @@ const ProductsScreen = () => {
       <div>
         <div className="action-bar">
           <div className="filter-group">
-            <button 
-                className={`filter-btn ${filterType === 'ALL' ? 'active' : ''}`} 
-                onClick={() => setFilterType('ALL')}
-            >
-                جميع المنتجات
+            <button className={`filter-btn ${filterType === 'ALL' ? 'active' : ''}`} onClick={() => setFilterType('ALL')}>جميع المنتجات</button>
+            <button className={`filter-btn ${filterType === 'LOW_STOCK' ? 'active' : ''}`} onClick={() => setFilterType('LOW_STOCK')}>⚠️ نواقص المخزون</button>
+            <button className={`filter-btn ${filterType === 'OUT_OF_STOCK' ? 'active' : ''}`} onClick={() => setFilterType('OUT_OF_STOCK')}>🚫 نفذت</button>
+            
+            <button className="filter-btn" style={{ marginRight: '1rem', border: '1px solid #10b981', color: '#10b981' }} onClick={() => {
+               // Export Logic
+               const headers = ['المعرف', 'اسم المنتج', 'الباركود', 'التكلفة', 'السعر', 'الكمية', 'القسم'];
+               const csvContent = [
+                 headers.join(','),
+                 ...filteredProducts.map(p => [
+                    p.id, 
+                    `"${p.name.replace(/"/g, '""')}"`, // Escape quotes
+                    `"${p.barcode}"`, 
+                    p.buy_price, 
+                    p.sell_price, 
+                    p.stock_qty,
+                    `"${p.category || ''}"`
+                 ].join(','))
+               ].join('\n');
+               
+               const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' }); // BOM for Excel Arabic
+               const link = document.createElement("a");
+               link.href = URL.createObjectURL(blob);
+               link.download = `products_export_${new Date().toISOString().slice(0,10)}.csv`;
+               link.click();
+            }}>
+                📊 تصدير Excel
             </button>
-            <button 
-                className={`filter-btn ${filterType === 'LOW_STOCK' ? 'active' : ''}`} 
-                onClick={() => setFilterType('LOW_STOCK')}
-            >
-                ⚠️ نواقص المخزون
-            </button>
-            <button 
-                className={`filter-btn ${filterType === 'OUT_OF_STOCK' ? 'active' : ''}`}
-                onClick={() => setFilterType('OUT_OF_STOCK')}
-            >
-                🚫 نفذت
+
+            <input 
+              type="file" 
+              id="excel-import-input" 
+              accept=".csv,.xlsx,.xls" 
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = async (event) => {
+                  try {
+                    const text = event.target.result;
+                    const lines = text.split('\n').filter(l => l.trim());
+                    
+                    // Skip header row
+                    const dataLines = lines.slice(1);
+                    let successCount = 0;
+                    let errorCount = 0;
+                    
+                    for (const line of dataLines) {
+                      // Simple CSV parsing (handles quoted fields)
+                      const matches = line.match(/(".*?"|[^,]+)(?=\s*,|\s*$)/g);
+                      if (!matches || matches.length < 3) continue;
+                      
+                      const [name, barcode, buy_price, sell_price, stock_qty, category] = matches.map(m => m.replace(/^"|"$/g, '').trim());
+                      
+                      if (!name || !barcode) continue;
+                      
+                      try {
+                        await window.api.addProduct({
+                          name,
+                          barcode,
+                          buy_price: parseFloat(buy_price) || 0,
+                          sell_price: parseFloat(sell_price) || 0,
+                          stock_qty: parseInt(stock_qty) || 0,
+                          category: category || null,
+                          min_stock_level: 5
+                        });
+                        successCount++;
+                      } catch (err) {
+                        errorCount++;
+                      }
+                    }
+                    
+                    refreshProducts();
+                    alert(`✅ تم استيراد ${successCount} منتج بنجاح!\n${errorCount > 0 ? `⚠️ فشل ${errorCount} منتج` : ''}`);
+                    e.target.value = ''; // Reset input
+                  } catch (err) {
+                    alert('❌ خطأ في قراءة الملف: ' + err.message);
+                  }
+                };
+                reader.readAsText(file, 'UTF-8');
+              }}
+            />
+
+            <button className="filter-btn" style={{ marginRight: '0.5rem', border: '1px solid #3b82f6', color: '#3b82f6' }} onClick={() => {
+               document.getElementById('excel-import-input').click();
+            }}>
+                📥 استيراد Excel
             </button>
           </div>
 
@@ -378,6 +490,9 @@ const ProductsScreen = () => {
                                <input type="checkbox" checked={visibleColumns.barcode} onChange={() => toggleColumn('barcode')} /> الباركود
                            </label>
                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer' }}>
+                               <input type="checkbox" checked={visibleColumns.category} onChange={() => toggleColumn('category')} /> القسم
+                           </label>
+                           <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer' }}>
                                <input type="checkbox" checked={visibleColumns.buy_price} onChange={() => toggleColumn('buy_price')} /> التكلفة
                            </label>
                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer' }}>
@@ -399,18 +514,85 @@ const ProductsScreen = () => {
           </div>
         </div>
 
+        {selectedProducts.size > 0 && (
+          <div className="fade-in" style={{ 
+            background: '#eff6ff', 
+            border: '1px solid #bfdbfe', 
+            padding: '1rem', 
+            borderRadius: '8px', 
+            marginBottom: '1rem', 
+            display: 'flex', 
+            justifyContent: 'space-between', 
+            alignItems: 'center' 
+          }}>
+            <strong style={{ color: '#1e40af' }}>تم تحديد {selectedProducts.size} منتج</strong>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button className="btn btn-danger" onClick={() => {
+                if(window.confirm(`هل أنت متأكد من حذف ${selectedProducts.size} منتج؟`)) {
+                   // Bulk Delete Logic (To be implemented in API)
+                   alert('سيتم تنفيذ الحذف الجماعي قريباً');
+                }
+              }}>🗑️ حذف المحدد</button>
+              <button className="btn btn-secondary" onClick={() => setSelectedProducts(new Set())}>إلغاء التحديد</button>
+            </div>
+          </div>
+        )}
+
         <div className="table-container">
           <table className="table">
             <thead>
               <tr>
+                <th width="3%" style={{ textAlign: 'center' }}>
+                  <input 
+                    type="checkbox" 
+                    onChange={handleSelectAll} 
+                    checked={filteredProducts.length > 0 && selectedProducts.size === filteredProducts.length}
+                    style={{ cursor: 'pointer', width: '16px', height: '16px' }}
+                  />
+                </th>
                 <th width="5%">#</th>
-                {visibleColumns.name && <th width="20%" style={{ textAlign: 'start' }}>اسم المنتج</th>}
-                {visibleColumns.barcode && <th width="15%" style={{ textAlign: 'start' }}>الباركود</th>}
-                {visibleColumns.buy_price && <th width="10%" style={{ textAlign: 'center' }}>التكلفة</th>}
-                {visibleColumns.sell_price && <th width="10%" style={{ textAlign: 'center' }}>بيع</th>}
-                {visibleColumns.stock_qty && <th width="10%" style={{ textAlign: 'center' }}>المخزون</th>}
-                {visibleColumns.total_value && <th width="10%" style={{ textAlign: 'center' }}>القيمة</th>}
-                {visibleColumns.actions && <th width="20%" style={{ textAlign: 'end' }}>إجراءات</th>}
+                
+                {visibleColumns.name && (
+                  <th width="20%" style={{ textAlign: 'start', cursor: 'pointer' }} onClick={() => handleSort('name')}>
+                    اسم المنتج {sortConfig.key === 'name' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
+                  </th>
+                )}
+                
+                {visibleColumns.barcode && (
+                  <th width="15%" style={{ textAlign: 'start', cursor: 'pointer' }} onClick={() => handleSort('barcode')}>
+                    الباركود {sortConfig.key === 'barcode' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
+                  </th>
+                )}
+                
+                {visibleColumns.category && (
+                  <th width="12%" style={{ textAlign: 'start', cursor: 'pointer' }} onClick={() => handleSort('category')}>
+                    القسم {sortConfig.key === 'category' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
+                  </th>
+                )}
+                
+                {visibleColumns.buy_price && (
+                  <th width="10%" style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('buy_price')}>
+                    التكلفة {sortConfig.key === 'buy_price' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
+                  </th>
+                )}
+                
+                {visibleColumns.sell_price && (
+                  <th width="10%" style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('sell_price')}>
+                    بيع {sortConfig.key === 'sell_price' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
+                  </th>
+                )}
+                
+                {visibleColumns.stock_qty && (
+                  <th width="10%" style={{ textAlign: 'center', cursor: 'pointer' }} onClick={() => handleSort('stock_qty')}>
+                    المخزون {sortConfig.key === 'stock_qty' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
+                  </th>
+                )}
+                
+                {visibleColumns.total_value && (
+                  <th width="10%" style={{ textAlign: 'center' }}>القيمة</th>
+                )}
+                
+                {visibleColumns.actions && <th width="15%" style={{ textAlign: 'end' }}>إجراءات</th>}
               </tr>
             </thead>
             <tbody>
@@ -424,15 +606,27 @@ const ProductsScreen = () => {
               ) : (
                 filteredProducts.map((p, idx) => {
                   const isEditing = editingId === p.id;
+                  const isSelected = selectedProducts.has(p.id);
+                  const minStock = p.min_stock_level || 5;
+                  
                   const stockStatus = p.stock_qty === 0 ? 'danger' 
-                                    : p.stock_qty <= 5 ? 'warning' 
+                                    : p.stock_qty <= minStock ? 'warning' 
                                     : 'success';
                   const stockLabel = p.stock_qty === 0 ? 'نفذت' 
-                                   : p.stock_qty <= 5 ? 'منخفض' 
+                                   : p.stock_qty <= minStock ? 'منخفض' 
                                    : 'متوفر';
 
                   return (
-                    <tr key={p.id}>
+                    <tr key={p.id} style={{ backgroundColor: isSelected ? '#eff6ff' : 'transparent' }}>
+                      <td style={{ textAlign: 'center' }}>
+                        <input 
+                          type="checkbox" 
+                          checked={isSelected} 
+                          onChange={() => toggleSelect(p.id)}
+                          style={{ cursor: 'pointer', width: '16px', height: '16px' }}
+                        />
+                      </td>
+
                       <td style={{ color: '#9ca3af' }}>{idx + 1}</td>
                       
                       {/* Name */}
@@ -450,6 +644,15 @@ const ProductsScreen = () => {
                           {isEditing ? (
                              <input name="barcode" value={editForm.barcode} onChange={handleEditChange} className="input-sm" />
                            ) : <span style={{ fontFamily: 'monospace', background: '#f3f4f6', padding: '2px 6px', borderRadius: '4px' }}>{p.barcode}</span>}
+                        </td>
+                      )}
+
+                      {/* Category */}
+                      {visibleColumns.category && (
+                        <td style={{ textAlign: 'start' }}>
+                          {isEditing ? (
+                             <input name="category" value={editForm.category || ''} onChange={handleEditChange} className="input-sm" placeholder="القسم" />
+                           ) : <span style={{ fontSize: '0.85rem', color: '#6b7280', background: '#f9fafb', padding: '2px 8px', borderRadius: '4px' }}>{p.category || '-'}</span>}
                         </td>
                       )}
 

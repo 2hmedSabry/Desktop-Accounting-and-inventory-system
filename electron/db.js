@@ -52,6 +52,10 @@ const initDb = () => {
     CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
     CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
   `);
+
+  // Migrations for new features (Category & Custom Low Stock)
+  try { db.prepare("ALTER TABLE products ADD COLUMN category TEXT").run(); } catch(e) {}
+  try { db.prepare("ALTER TABLE products ADD COLUMN min_stock_level INTEGER DEFAULT 5").run(); } catch(e) {}
 };
 
 initDb();
