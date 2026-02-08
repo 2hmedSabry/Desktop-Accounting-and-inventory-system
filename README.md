@@ -1,60 +1,32 @@
-# Offline POS System 🦅
+# Eagle POS System 🦅
 
-A fast, offline-first desktop Point of Sale (POS) system built with Electron, React, and SQLite.
+A high-performance, offline-first Point of Sale and Accounting system designed for small to medium retail businesses. Built with Electron.js and React, focusing on security, simplicity, and reliability.
 
-## Features
-- 🚀 **100% Offline**: No internet required.
-- ⚡ **Fast POS**: Barcode scanner ready (keyboard mode).
-- 📦 **Inventory Management**: Auto-stock deduction on sales.
-- 📊 **Reports**: Daily/Monthly sales.
-- 🗄️ **Local Database**: SQLite storage.
+## ✨ Key Features
+- **Sales Management:** Fast POS interface with barcode scanner support and thermal printing.
+- **Inventory Tracking:** Real-time stock movements (IN/OUT/ADJUST) with low-stock alerts.
+- **Financial Analytics:** Detailed daily and monthly reports for profits, sales, and expenses.
+- **Advanced Security:** Role-based access control (Manager vs. Staff) via PIN protection.
+- **Data Encryption:** Sensitive configurations and passwords are encrypted/hashed within the SQLite database.
+- **Branding & Customization:** Dynamic support for store logos, local currencies, and custom receipt headers/footers.
 
-## Tech Stack
-- **Electron**: Desktop wrapper.
-- **React**: UI Library.
-- **SQLite (better-sqlite3)**: High-performance local database.
-- **Vite**: Fast build tool.
+## 🛠 Tech Stack
+- **Frontend:** React.js
+- **Desktop Wrapper:** Electron.js
+- **Database:** SQLite (via better-sqlite3)
+- **Security:** SHA-256 Hashing & Custom Data Obfuscation
 
-## Setup & Run
+---
 
-### Prerequisites
-- Node.js (v18 or later recommended)
+## ⚖️ License & Terms of Use
+This project is licensed under a **Modified MIT License**. Please refer to the [LICENSE](./LICENSE) file for full legal terms, liability disclaimers, and data protection policies.
 
-### specific instruction for mac (if you have issues with better-sqlite3)
-If you encounter errors related to `better-sqlite3` node version mismatch:
-```bash
-npm install --save-dev @electron/rebuild
-npx electron-rebuild -f -w better-sqlite3
-```
+---
 
-### Installation
-```bash
-npm install
-```
+## 🚀 Development Setup
+1. Clone the repository.
+2. Run `npm install` to install dependencies.
+3. Run `npm run dev` to start the development environment.
+4. To generate a secure, obfuscated production build: `npm run build`.
 
-### Run (Development)
-Starts React dev server and Electron window.
-```bash
-npm run dev
-```
-
-### Build (Production)
-Builds the app for your OS (Mac .dmg, Windows .exe).
-```bash
-npm run build
-```
-
-## Shortcuts
-- **POS Screen**: Default on open.
-- **Barcode Scan**: Works globally on POS screen.
-- **Enter (in buffer)**: Adds item to cart.
-- **Checkout**: Click "PAY CASH" or Press Enter (if button focused).
-
-## Project Structure
-- `electron/`: Backend logic (Main process, DB, Preload).
-- `src/`: Frontend UI (React components, Context).
-- `dist/`: Built frontend assets.
-- `release/`: Built desktop installers.
-
-## Database
-Data is stored in `local_db.sqlite` in the app directory (dev) or User Data folder (prod).
+**Developed by: Eagle Software Development 🦅**
