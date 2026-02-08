@@ -481,3 +481,25 @@ body {
 .status-badge.warning { background: #fef3c7; color: #92400e; }
 .status-badge.danger { background: #fee2e2; color: #991b1b; }
 
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #receipt-print, #receipt-print * {
+    visibility: visible;
+  }
+  #receipt-print {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 80mm;
+    padding: 0;
+    margin: 0;
+    direction: rtl;
+    font-family: 'Arial', sans-serif;
+    color: #000;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

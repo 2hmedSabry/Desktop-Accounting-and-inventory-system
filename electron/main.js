@@ -160,9 +160,9 @@ ipcMain.handle('db:create-sale', (event, { items, total, payment_type }) => {
     const saleId = saleInfo.lastInsertRowid;
 
     for (const item of items) {
-      insertItem.run(saleId, item.id, item.qty, item.sell_price);
-      updateStock.run(item.qty, item.id);
-      insertMovement.run(item.id, 'OUT', item.qty, saleId);
+      insertItem.run(saleId, item.product_id, item.qty, item.price);
+      updateStock.run(item.qty, item.product_id);
+      insertMovement.run(item.product_id, 'OUT', item.qty, saleId);
     }
     return saleId;
   });
