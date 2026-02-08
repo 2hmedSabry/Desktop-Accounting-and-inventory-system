@@ -9,7 +9,8 @@ contextBridge.exposeInMainWorld('api', {
   searchProduct: (query) => ipcRenderer.invoke('db:search-product', query),
   
   createSale: (saleData) => ipcRenderer.invoke('db:create-sale', saleData),
-  getSalesReport: () => ipcRenderer.invoke('db:get-sales-report'),
+  getSalesReport: (filters) => ipcRenderer.invoke('db:get-sales-report', filters),
+  getReportsStats: (filters) => ipcRenderer.invoke('db:get-reports-stats', filters),
   getSaleDetails: (saleId) => ipcRenderer.invoke('db:get-sale-details', saleId),
   returnItem: (data) => ipcRenderer.invoke('db:return-item', data),
   cancelSale: (data) => ipcRenderer.invoke('db:cancel-sale', data),
@@ -19,7 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   createBackup: () => ipcRenderer.invoke('db:create-backup'),
   
   // Expenses
-  getExpenses: () => ipcRenderer.invoke('db:get-expenses'),
+  getExpenses: (filters) => ipcRenderer.invoke('db:get-expenses', filters),
   addExpense: (expense) => ipcRenderer.invoke('db:add-expense', expense),
   deleteExpense: (id) => ipcRenderer.invoke('db:delete-expense', id),
   

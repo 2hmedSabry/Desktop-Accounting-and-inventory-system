@@ -10,77 +10,74 @@ const ReportsScreen = () => {
     const [saleDetails, setSaleDetails] = useState([]);
     const [showModal, setShowModal] = useState(false);
     const [returnQtys, setReturnQtys] = useState({});
+    
+    // Filters State
+    const [filterType, setFilterType] = useState('today'); 
+    const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+    const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+    const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+
     const [stats, setStats] = useState({
-        salesToday: 0,
-        salesMonth: 0,
-        returnsToday: 0,
-        returnsMonth: 0,
-        expensesToday: 0,
-        expensesMonth: 0,
-        profitToday: 0,
-        profitMonth: 0,
-        cogsToday: 0,
-        cogsMonth: 0
+        totalSales: 0,
+        totalReturns: 0,
+        totalExpenses: 0,
+        totalCogs: 0,
+        netProfit: 0,
+        periodLabel: 'اليوم'
     });
 
     useEffect(() => {
         loadData();
-    }, []);
+    }, [filterType, selectedDate, selectedMonth, selectedYear]);
 
     const loadData = async () => {
         setLoading(true);
         try {
-            const salesData = await window.api.getSalesReport();
-            const expensesData = await window.api.getExpenses();
+            let startDate, endDate, periodLabel;
+            const now = new Date();
+
+            if (filterType === 'today') {
+                const today = now.toISOString().split('T')[0];
+                startDate = today;
+                endDate = today;
+                periodLabel = 'اليوم';
+            } else if (filterType === 'month') {
+                startDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+                endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+                periodLabel = 'الشهر الحالي';
+            } else if (filterType === 'year') {
+                startDate = `${now.getFullYear()}-01-01`;
+                endDate = `${now.getFullYear()}-12-31`;
+                periodLabel = `سنة ${now.getFullYear()}`;
+            } else if (filterType === 'day_picker') {
+                startDate = selectedDate;
+                endDate = selectedDate;
+                periodLabel = `يوم ${selectedDate}`;
+            } else if (filterType === 'month_picker') {
+                startDate = new Date(selectedYear, selectedMonth - 1, 1).toISOString().split('T')[0];
+                endDate = new Date(selectedYear, selectedMonth, 0).toISOString().split('T')[0];
+                periodLabel = `شهر ${selectedMonth} / ${selectedYear}`;
+            } else if (filterType === 'year_picker') {
+                startDate = `${selectedYear}-01-01`;
+                endDate = `${selectedYear}-12-31`;
+                periodLabel = `سنة ${selectedYear}`;
+            }
+
+            const filters = { startDate, endDate };
+            
+            // 1. Fetch Lists
+            const salesData = await window.api.getSalesReport(filters);
+            const expensesData = await window.api.getExpenses(filters);
+            
+            // 2. Fetch Accurate Stats (Calculated in Backend)
+            const serverStats = await window.api.getReportsStats(filters);
             
             setSales(salesData || []);
             setExpenses(expensesData || []);
 
-            const now = new Date();
-            const todayStr = now.toDateString();
-            const thisMonth = now.getMonth();
-            const thisYear = now.getFullYear();
-
-            let sToday = 0, sMonth = 0;
-            let rToday = 0, rMonth = 0;
-            let eToday = 0, eMonth = 0;
-            let cogsToday = 0, cogsMonth = 0;
-
-            salesData.forEach(s => {
-                const d = new Date(s.date);
-                const netTotal = s.net_total || 0;
-                const netCogs = s.net_cost_of_goods || 0;
-                const retAmount = s.return_amount || 0;
-                
-                if (d.toDateString() === todayStr) {
-                    sToday += netTotal;
-                    cogsToday += netCogs;
-                    rToday += retAmount;
-                }
-                if (d.getMonth() === thisMonth && d.getFullYear() === thisYear) {
-                    sMonth += netTotal;
-                    cogsMonth += netCogs;
-                    rMonth += retAmount;
-                }
-            });
-
-            expensesData.forEach(e => {
-                const d = new Date(e.date);
-                if (d.toDateString() === todayStr) eToday += e.amount;
-                if (d.getMonth() === thisMonth && d.getFullYear() === thisYear) eMonth += e.amount;
-            });
-
             setStats({
-                salesToday: sToday,
-                salesMonth: sMonth,
-                returnsToday: rToday,
-                returnsMonth: rMonth,
-                expensesToday: eToday,
-                expensesMonth: eMonth,
-                cogsToday: cogsToday,
-                cogsMonth: cogsMonth,
-                profitToday: sToday - cogsToday - eToday,
-                profitMonth: sMonth - cogsMonth - eMonth
+                ...serverStats,
+                periodLabel
             });
         } catch (err) {
             console.error("Error loading report data:", err);
@@ -91,12 +88,9 @@ const ReportsScreen = () => {
 
     const handleSaleClick = async (sale) => {
         try {
-            console.log("Opening sale details for ID:", sale.id);
             setSelectedSale(sale);
             const res = await window.api.getSaleDetails(sale.id);
-            console.log("Fetched details:", res);
             setSaleDetails(res.items || []);
-            // Update selected sale status if needed
             setSelectedSale(prev => ({ ...prev, status: res.status }));
             setShowModal(true);
         } catch (err) {
@@ -121,7 +115,6 @@ const ReportsScreen = () => {
 
                 if (res.success) {
                     alert('✅ تم الاسترجاع بنجاح');
-                    // Refresh data
                     const updatedDetails = await window.api.getSaleDetails(selectedSale.id);
                     setSaleDetails(updatedDetails.items || []);
                     loadData();
@@ -168,67 +161,125 @@ const ReportsScreen = () => {
     return (
         <div className="fade-in">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                <h2 style={{ margin: 0, color: '#111827' }}>📊 التقارير المالية</h2>
+                <h2 style={{ margin: 0, color: '#111827' }}>📊 التقارير المالية - <span style={{ color: '#4f46e5' }}>{stats.periodLabel}</span></h2>
                 <button onClick={loadData} className="btn-icon" title="تحديث البيانات">🔄</button>
             </div>
-            
-            <div className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
-                <div className="card" style={{ borderRight: '5px solid #10b981', padding: '1.5rem' }}>
-                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>صافي المبيعات (هذا الشهر)</div>
-                    <div style={{ fontSize: '1.75rem', fontWeight: '900', color: '#059669' }}>{stats.salesMonth.toFixed(2)} <small style={{ fontSize: '0.9rem' }}>ج.م</small></div>
-                    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: '#6b7280' }}>اليوم:</span>
-                        <strong style={{ color: '#10b981' }}>{stats.salesToday.toFixed(2)} ج.م</strong>
+
+            {/* Filter Bar */}
+            <div className="card" style={{ marginBottom: '2rem', padding: '1rem', background: '#f8fafc' }}>
+                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                        <label style={{ fontSize: '0.8rem' }}>نوع التقرير</label>
+                        <select 
+                            className="input" 
+                            style={{ margin: 0, minWidth: '150px' }}
+                            value={filterType}
+                            onChange={(e) => setFilterType(e.target.value)}
+                        >
+                            <option value="today">اليوم</option>
+                            <option value="month">الشهر الحالي</option>
+                            <option value="year">السنة الحالية</option>
+                            <option value="day_picker">تاريخ محدد</option>
+                            <option value="month_picker">شهر محدد</option>
+                            <option value="year_picker">سنة محددة</option>
+                        </select>
                     </div>
+
+                    {filterType === 'day_picker' && (
+                        <div className="form-group" style={{ margin: 0 }}>
+                            <label style={{ fontSize: '0.8rem' }}>اختر اليوم</label>
+                            <input 
+                                type="date" 
+                                className="input" 
+                                style={{ margin: 0 }}
+                                value={selectedDate}
+                                onChange={(e) => setSelectedDate(e.target.value)}
+                            />
+                        </div>
+                    )}
+
+                    {filterType === 'month_picker' && (
+                        <>
+                            <div className="form-group" style={{ margin: 0 }}>
+                                <label style={{ fontSize: '0.8rem' }}>الشهر</label>
+                                <select 
+                                    className="input" 
+                                    style={{ margin: 0 }}
+                                    value={selectedMonth}
+                                    onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
+                                >
+                                    {[...Array(12)].map((_, i) => (
+                                        <option key={i+1} value={i+1}>{i+1}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="form-group" style={{ margin: 0 }}>
+                                <label style={{ fontSize: '0.8rem' }}>السنة</label>
+                                <input 
+                                    type="number" 
+                                    className="input" 
+                                    style={{ margin: 0, width: '100px' }}
+                                    value={selectedYear}
+                                    onChange={(e) => setSelectedYear(parseInt(e.target.value))}
+                                />
+                            </div>
+                        </>
+                    )}
+
+                    {filterType === 'year_picker' && (
+                        <div className="form-group" style={{ margin: 0 }}>
+                            <label style={{ fontSize: '0.8rem' }}>السنة</label>
+                            <input 
+                                type="number" 
+                                className="input" 
+                                style={{ margin: 0, width: '100px' }}
+                                value={selectedYear}
+                                onChange={(e) => setSelectedYear(parseInt(e.target.value))}
+                            />
+                        </div>
+                    )}
+                </div>
+            </div>
+            
+            <div className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
+                <div className="card" style={{ borderRight: '5px solid #10b981', padding: '1.5rem' }}>
+                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>صافي المبيعات</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#059669' }}>{stats.totalSales.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small></div>
                 </div>
 
-                <div className=" card" style={{ borderRight: '5px solid #f87171', padding: '1.5rem' }}>
-                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>إجمالي المرتجعات (هذا الشهر)</div>
-                    <div style={{ fontSize: '1.75rem', fontWeight: '900', color: '#dc2626' }}>{stats.returnsMonth.toFixed(2)} <small style={{ fontSize: '0.9rem' }}>ج.م</small></div>
-                    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: '#6b7280' }}>اليوم:</span>
-                        <strong style={{ color: '#dc2626' }}>{stats.returnsToday.toFixed(2)} ج.م</strong>
-                    </div>
+                <div className="card" style={{ borderRight: '5px solid #f87171', padding: '1.5rem' }}>
+                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>إجمالي المرتجعات</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#dc2626' }}>{stats.totalReturns.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small></div>
                 </div>
 
                 <div className="card" style={{ borderRight: '5px solid #ef4444', padding: '1.5rem' }}>
-                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>المصروفات (هذا الشهر)</div>
-                    <div style={{ fontSize: '1.75rem', fontWeight: '900', color: '#dc2626' }}>{stats.expensesMonth.toFixed(2)} <small style={{ fontSize: '0.9rem' }}>ج.م</small></div>
-                    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: '#6b7280' }}>اليوم:</span>
-                        <strong style={{ color: '#ef4444' }}>{stats.expensesToday.toFixed(2)} ج.م</strong>
-                    </div>
+                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>إجمالي المصروفات</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#dc2626' }}>{stats.totalExpenses.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small></div>
                 </div>
 
                 <div className="card" style={{ borderRight: '5px solid #f59e0b', padding: '1.5rem' }}>
-                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>تكلفة البضاعة (هذا الشهر)</div>
-                    <div style={{ fontSize: '1.75rem', fontWeight: '900', color: '#d97706' }}>{(stats.cogsMonth || 0).toFixed(2)} <small style={{ fontSize: '0.9rem' }}>ج.م</small></div>
-                    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: '#6b7280' }}>اليوم:</span>
-                        <strong style={{ color: '#f59e0b' }}>{(stats.cogsToday || 0).toFixed(2)} ج.م</strong>
-                    </div>
+                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>تكلفة البضاعة</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#d97706' }}>{stats.totalCogs.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small></div>
                 </div>
 
                 <div className="card" style={{ 
-                    background: stats.profitMonth >= 0 ? '#ecfdf5' : '#fef2f2', 
-                    borderRight: `5px solid ${stats.profitMonth >= 0 ? '#10b981' : '#ef4444'}`,
+                    background: stats.netProfit >= 0 ? '#ecfdf5' : '#fef2f2', 
+                    borderRight: `5px solid ${stats.netProfit >= 0 ? '#10b981' : '#ef4444'}`,
                     padding: '1.5rem' 
                 }}>
-                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>✅ صافي الربح الحقيقي</div>
-                    <div style={{ fontSize: '1.75rem', fontWeight: '900', color: stats.profitMonth >= 0 ? '#059669' : '#dc2626' }}>
-                        {stats.profitMonth.toFixed(2)} <small style={{ fontSize: '0.9rem' }}>ج.م</small>
-                    </div>
-                    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: '#6b7280' }}>اليوم:</span>
-                        <strong style={{ color: stats.profitToday >= 0 ? '#10b981' : '#ef4444' }}>{stats.profitToday.toFixed(2)} ج.م</strong>
+                    <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>صافي الربح</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: stats.netProfit >= 0 ? '#059669' : '#dc2626' }}>
+                        {stats.netProfit.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small>
                     </div>
                 </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
+                {/* Lists rendering same as before */}
                 <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                    <div style={{ padding: '1rem', borderBottom: '1px solid #f3f4f6', background: '#f9fafb' }}>
-                        <h3 style={{ margin: 0, fontSize: '1.1rem' }}>🛒 أحدث المبيعات (اضغط للتفاصيل)</h3>
+                    <div style={{ padding: '1rem', borderBottom: '1px solid #f3f4f6', background: '#f9fafb', display: 'flex', justifyContent: 'space-between' }}>
+                        <h3 style={{ margin: 0, fontSize: '1.1rem' }}>🛒 المبيعات</h3>
+                        <span style={{ fontSize: '0.8rem', color: '#6b7280' }}>آخر {sales.length} سجل</span>
                     </div>
                     <div className="table-container" style={{ maxHeight: '400px', overflowY: 'auto' }}>
                         <table className="table">
@@ -257,8 +308,8 @@ const ReportsScreen = () => {
                 </div>
 
                 <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                    <div style={{ padding: '1rem', borderBottom: '1px solid #f3f4f6', background: '#f9fafb' }}>
-                        <h3 style={{ margin: 0, fontSize: '1.1rem' }}>💸 أحدث المصروفات</h3>
+                    <div style={{ padding: '1rem', borderBottom: '1px solid #f3f4f6', background: '#f9fafb', display: 'flex', justifyContent: 'space-between' }}>
+                        <h3 style={{ margin: 0, fontSize: '1.1rem' }}>💸 المصروفات</h3>
                     </div>
                     <div className="table-container" style={{ maxHeight: '400px', overflowY: 'auto' }}>
                         <table className="table">
@@ -270,7 +321,7 @@ const ReportsScreen = () => {
                                 </tr>
                             </thead>
                             <tbody>
-                                {expenses.slice(0, 50).map(e => (
+                                {expenses.map(e => (
                                     <tr key={e.id}>
                                         <td>{e.title}</td>
                                         <td style={{ fontSize: '0.85rem' }}>{new Date(e.date).toLocaleDateString('ar-EG')}</td>
@@ -355,7 +406,7 @@ const ReportsScreen = () => {
             )}
             
             <div style={{ marginTop: '1.5rem', textAlign: 'center', color: '#10b981', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                ✅ صافي الربح الحقيقي = (إجمالي المبيعات - المرتجعات - تكلفة البضاعة المباعة - المصروفات)
+                ✅ صافي الربح = (إجمالي المبيعات - تكلفة البضاعة - المصروفات)
             </div>
         </div>
     );

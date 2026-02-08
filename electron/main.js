@@ -198,8 +198,9 @@ ipcMain.handle('db:create-sale', (event, { items, total, payment_type }) => {
 });
 
 // Get sales (with COGS and return tracking) - Only non-cancelled ones
-ipcMain.handle('db:get-sales-report', (event) => {
-    const stmt = db.prepare(`
+ipcMain.handle('db:get-sales-report', (event, filters = {}) => {
+    const { startDate, endDate } = filters;
+    let query = `
         SELECT s.id, s.date, s.total as gross_total, s.payment_type, s.status,
                (SELECT SUM(si.qty - si.returned_qty) FROM sales_items si WHERE si.sale_id = s.id) as items_count,
                (SELECT COALESCE(SUM(si.cost_price * (si.qty - si.returned_qty)), 0) FROM sales_items si WHERE si.sale_id = s.id) as net_cost_of_goods,
@@ -208,10 +209,73 @@ ipcMain.handle('db:get-sales-report', (event) => {
                (SELECT count(si.id) FROM sales_items si WHERE si.sale_id = s.id AND si.returned_qty > 0) as has_returns
         FROM sales s 
         WHERE s.status = 'completed'
-        ORDER BY s.date DESC 
-        LIMIT 100
+    `;
+    
+    const params = [];
+    if (startDate) {
+        query += ` AND DATE(s.date) >= DATE(?) `;
+        params.push(startDate);
+    }
+    if (endDate) {
+        query += ` AND DATE(s.date) <= DATE(?) `;
+        params.push(endDate);
+    }
+    
+    query += ` ORDER BY s.date DESC LIMIT 500 `;
+    
+    const stmt = db.prepare(query);
+    return stmt.all(...params);
+});
+
+// Accurate stats calculation across all records (No LIMIT)
+ipcMain.handle('db:get-reports-stats', (event, filters = {}) => {
+    const { startDate, endDate } = filters;
+    const params = [];
+    let dateFilter = '';
+    
+    if (startDate) {
+        dateFilter += ` AND DATE(s.date) >= DATE(?) `;
+        params.push(startDate);
+    }
+    if (endDate) {
+        dateFilter += ` AND DATE(s.date) <= DATE(?) `;
+        params.push(endDate);
+    }
+
+    // Sales Stats
+    const salesStmt = db.prepare(`
+        SELECT 
+            COALESCE(SUM(si.price * (si.qty - si.returned_qty)), 0) as total_net_sales,
+            COALESCE(SUM(si.cost_price * (si.qty - si.returned_qty)), 0) as total_net_cogs,
+            COALESCE(SUM(si.price * si.returned_qty), 0) as total_returns
+        FROM sales s
+        JOIN sales_items si ON s.id = si.sale_id
+        WHERE s.status = 'completed' ${dateFilter}
     `);
-    return stmt.all();
+    const salesStats = salesStmt.get(...params);
+
+    // Expenses Stats (Need separate params as dateFilter might use ? which is different for expenses)
+    const expParams = [];
+    let expDateFilter = '';
+    if (startDate) {
+        expDateFilter += ` AND DATE(date) >= DATE(?) `;
+        expParams.push(startDate);
+    }
+    if (endDate) {
+        expDateFilter += ` AND DATE(date) <= DATE(?) `;
+        expParams.push(endDate);
+    }
+
+    const expStmt = db.prepare(`SELECT COALESCE(SUM(amount), 0) as total_expenses FROM expenses WHERE 1=1 ${expDateFilter}`);
+    const expStats = expStmt.get(...expParams);
+
+    return {
+        totalSales: salesStats.total_net_sales,
+        totalCogs: salesStats.total_net_cogs,
+        totalReturns: salesStats.total_returns,
+        totalExpenses: expStats.total_expenses,
+        netProfit: salesStats.total_net_sales - salesStats.total_net_cogs - expStats.total_expenses
+    };
 });
 
 // Get items for a specific sale (and include sale status)
@@ -365,9 +429,23 @@ ipcMain.handle('db:create-backup', async () => {
   return { canceled: true };
 });
 // Expenses Handlers
-ipcMain.handle('db:get-expenses', () => {
-  const stmt = db.prepare('SELECT * FROM expenses ORDER BY date DESC');
-  return stmt.all();
+ipcMain.handle('db:get-expenses', (event, filters = {}) => {
+  const { startDate, endDate } = filters;
+  let query = 'SELECT * FROM expenses WHERE 1=1';
+  const params = [];
+
+  if (startDate) {
+    query += ' AND DATE(date) >= DATE(?)';
+    params.push(startDate);
+  }
+  if (endDate) {
+    query += ' AND DATE(date) <= DATE(?)';
+    params.push(endDate);
+  }
+
+  query += ' ORDER BY date DESC';
+  const stmt = db.prepare(query);
+  return stmt.all(...params);
 });
 
 ipcMain.handle('db:add-expense', (event, expense) => {
