@@ -15,6 +15,12 @@ const POSScreen = () => {
   const [discountType, setDiscountType] = useState('amount'); // 'amount' or 'percent'
   const [lastSale, setLastSale] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [storeSettings, setStoreSettings] = useState({
+    store_name: 'اسم المحل',
+    store_address: '',
+    store_phone: '',
+    receipt_footer: 'شكراً لزيارتكم!'
+  });
   
   // Helper to convert Arabic digits
   const toEnglishDigits = (str) => {
@@ -60,7 +66,13 @@ const POSScreen = () => {
   // Auto-focus search on mount
   useEffect(() => {
     searchInputRef.current?.focus();
+    loadSettings();
   }, []);
+
+  const loadSettings = async () => {
+    const data = await window.api.getSettings();
+    if (data) setStoreSettings(data);
+  };
 
   // Calculate Totals
   const subtotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
@@ -543,8 +555,12 @@ const POSScreen = () => {
               boxShadow: 'inset 0 2px 4px 0 rgba(0,0,0,0.06)',
               margin: '15px 0'
             }}>
-              <div style={{ textAlign: 'center', marginBottom: '15px' }}>
-                <strong style={{ fontSize: '1.2rem', display: 'block', marginBottom: '5px' }}>فاتورة مبيعات</strong>
+            <div style={{ textAlign: 'center', marginBottom: '15px' }}>
+                <strong style={{ fontSize: '1.2rem', display: 'block', marginBottom: '5px' }}>{storeSettings.store_name}</strong>
+                {storeSettings.store_address && <p style={{ margin: '2px 0', fontSize: '0.8rem' }}>{storeSettings.store_address}</p>}
+                {storeSettings.store_phone && <p style={{ margin: '2px 0', fontSize: '0.8rem' }}>ت: {storeSettings.store_phone}</p>}
+                <div style={{ borderTop: '1px solid #f3f4f6', margin: '10px 0' }}></div>
+                <strong style={{ fontSize: '1rem', display: 'block' }}>فاتورة مبيعات</strong>
                 <p style={{ margin: '2px 0' }}>#{lastSale.saleId}</p>
                 <p style={{ margin: '2px 0', fontSize: '0.8rem', color: '#6b7280' }}>{lastSale.date}</p>
               </div>
@@ -583,7 +599,7 @@ const POSScreen = () => {
                 <span>{lastSale.total.toFixed(2)}</span>
               </div>
               <div style={{ textAlign: 'center', marginTop: '15px', fontSize: '0.8rem' }}>
-                <p>شكراً لزيارتكم!</p>
+                <p>{storeSettings.receipt_footer}</p>
               </div>
             </div>
 
@@ -600,7 +616,11 @@ const POSScreen = () => {
         {lastSale && (
           <>
             <div style={{ textAlign: 'center', marginBottom: '10px', borderBottom: '1px dashed #000', paddingBottom: '10px' }}>
-              <h2 style={{ margin: '0 0 5px 0' }}>فاتورة مبيعات</h2>
+              <h2 style={{ margin: '0 0 5px 0' }}>{storeSettings.store_name}</h2>
+              {storeSettings.store_address && <p style={{ margin: '0', fontSize: '0.8rem' }}>{storeSettings.store_address}</p>}
+              {storeSettings.store_phone && <p style={{ margin: '0', fontSize: '0.8rem' }}>ت: {storeSettings.store_phone}</p>}
+              <div style={{ margin: '10px 0', borderTop: '1px solid #000' }}></div>
+              <h3 style={{ margin: '5px 0' }}>فاتورة مبيعات</h3>
               <p style={{ margin: '0', fontSize: '0.9rem' }}>رقم الفاتورة: #{lastSale.saleId}</p>
               <p style={{ margin: '0', fontSize: '0.8rem' }}>التاريخ: {lastSale.date}</p>
             </div>
@@ -642,7 +662,7 @@ const POSScreen = () => {
             </div>
             
             <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.8rem', borderTop: '1px solid #000', paddingTop: '10px' }}>
-              <p>شكراً لزيارتكم!</p>
+              <p>{storeSettings.receipt_footer}</p>
             </div>
           </>
         )}

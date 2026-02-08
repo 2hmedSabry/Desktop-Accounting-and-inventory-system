@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('api', {
   deletePromotion: (id) => ipcRenderer.invoke('db:delete-promotion', id),
   getActivePromotions: () => ipcRenderer.invoke('db:get-active-promotions'),
   
+  // Settings
+  getSettings: () => ipcRenderer.invoke('db:get-settings'),
+  updateSettings: (settings) => ipcRenderer.invoke('db:update-settings', settings),
+  
   // Expose useful utils if needed
   onScan: (callback) => ipcRenderer.on('scan-barcode', callback),
 });

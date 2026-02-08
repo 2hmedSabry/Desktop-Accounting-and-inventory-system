@@ -68,6 +68,17 @@ const initDb = () => {
       is_active INTEGER DEFAULT 1
     );
 
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT
+    );
+
+    -- Insert default settings if they don't exist
+    INSERT OR IGNORE INTO settings (key, value) VALUES ('store_name', 'اسم المحل');
+    INSERT OR IGNORE INTO settings (key, value) VALUES ('store_address', 'العنوان');
+    INSERT OR IGNORE INTO settings (key, value) VALUES ('store_phone', '01000000000');
+    INSERT OR IGNORE INTO settings (key, value) VALUES ('receipt_footer', 'شكراً لزيارتكم!');
+
     CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
     CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
   `);

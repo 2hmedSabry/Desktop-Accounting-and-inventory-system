@@ -269,3 +269,24 @@ ipcMain.handle('db:get-active-promotions', () => {
   const now = new Date().toISOString();
   return db.prepare('SELECT * FROM promotions WHERE is_active = 1 AND start_date <= ? AND end_date >= ?').all(now, now);
 });
+
+// Settings Handlers
+ipcMain.handle('db:get-settings', () => {
+  const rows = db.prepare('SELECT * FROM settings').all();
+  const settings = {};
+  rows.forEach(row => {
+    settings[row.key] = row.value;
+  });
+  return settings;
+});
+
+ipcMain.handle('db:update-settings', (event, settings) => {
+  const stmt = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
+  const transaction = db.transaction((settingsObj) => {
+    for (const [key, value] of Object.entries(settingsObj)) {
+      stmt.run(key, value);
+    }
+  });
+  transaction(settings);
+  return { success: true };
+});

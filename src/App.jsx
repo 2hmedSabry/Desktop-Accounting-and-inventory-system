@@ -17,10 +17,10 @@ const Sidebar = () => (
       🛒 نقطة البيع
     </NavLink>
     <NavLink to="/products" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-      📦 المنتجات
+      🔖 تعريف الأصناف
     </NavLink>
     <NavLink to="/inventory" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-      📊 المخزون
+      📦 حركات المخزن
     </NavLink>
     <NavLink to="/reports" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
       📈 التقارير
