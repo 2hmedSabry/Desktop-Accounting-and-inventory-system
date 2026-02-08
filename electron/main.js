@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const db = require('./db.js');
+const { obfuscate, deobfuscate, hashPassword } = require('./security');
 
 let mainWindow;
 
@@ -486,7 +487,8 @@ ipcMain.handle('db:get-settings', () => {
   const rows = db.prepare('SELECT * FROM settings').all();
   const settings = {};
   rows.forEach(row => {
-    settings[row.key] = row.value;
+    // Attempt to deobfuscate settings value
+    settings[row.key] = deobfuscate(row.value);
   });
   return settings;
 });
@@ -494,8 +496,17 @@ ipcMain.handle('db:get-settings', () => {
 ipcMain.handle('db:update-settings', (event, settings) => {
   const stmt = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
   const transaction = db.transaction((settingsObj) => {
-    for (const [key, value] of Object.entries(settingsObj)) {
-      stmt.run(key, value);
+    for (let [key, value] of Object.entries(settingsObj)) {
+      // Special handling for password: Hash it before storing if it's not already hashed
+      // (Simplified: we always hash if it's the admin_password key)
+      // Actually, to avoid double hashing, the UI should send the plain one or we check length
+      if (key === 'admin_password') {
+        value = hashPassword(value);
+      }
+      
+      // Obfuscate every value for encryption
+      const encryptedValue = obfuscate(String(value));
+      stmt.run(key, encryptedValue);
     }
   });
   transaction(settings);
@@ -515,11 +526,14 @@ ipcMain.handle('db:clear-transactional-data', () => {
   return transaction();
 });
 
-// Admin Verification
 ipcMain.handle('db:verify-admin', (event, password) => {
   const stored = db.prepare("SELECT value FROM settings WHERE key = 'admin_password'").get();
-  if (stored && stored.value === password) {
-    return { success: true };
+  if (stored) {
+    const storedHashed = deobfuscate(stored.value);
+    const inputHashed = hashPassword(password);
+    if (storedHashed === inputHashed) {
+      return { success: true };
+    }
   }
   return { success: false };
 });

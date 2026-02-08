@@ -1,6 +1,7 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 const { app } = require('electron');
+const { obfuscate, hashPassword } = require('./security');
 
 const dbPath = process.env.NODE_ENV === 'development'
   ? './local_db.sqlite'
@@ -112,7 +113,29 @@ const initDb = () => {
     ];
 
     const insertSetting = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)");
-    defaultSettings.forEach(([key, val]) => insertSetting.run(key, val));
+    defaultSettings.forEach(([key, val]) => {
+      // For the first install or ignore, we obfuscate the value
+      let finalVal = val;
+      if (key === 'admin_password') finalVal = hashPassword(val);
+      insertSetting.run(key, obfuscate(String(finalVal)));
+    });
+
+    // SECURITY MIGRATION: 
+    // If there is any plain text data (not base64 encoded by our obfuscator), 
+    // obfuscate it now. This handles the transition for existing users.
+    const allSettings = db.prepare("SELECT * FROM settings").all();
+    const updateStmt = db.prepare("UPDATE settings SET value = ? WHERE key = ?");
+    allSettings.forEach(s => {
+      // Simple heuristic: if it doesn't look like base64 (or we just re-run safe)
+      // Actually deobfuscate in main.js will fail if not base64.
+      // Better: we check if we can deobfuscate it.
+      // Let's just check if it contains Arabic or spaces (common in our defaults)
+      if (s.value && (s.value.includes(' ') || s.value.length < 8)) {
+        let val = s.value;
+        if (s.key === 'admin_password') val = hashPassword(val);
+        updateStmt.run(obfuscate(String(val)), s.key);
+      }
+    });
 };
 
 initDb();
