@@ -485,29 +485,35 @@ body {
 
 .status-badge.success { background: #d1fae5; color: #065f46; }
 .status-badge.warning { background: #fef3c7; color: #92400e; }
-.status-badge.danger { background: #fee2e2; color: #991b1b; }
+.status-badge.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 
+/* Printing Utilities */
+.print-only {
+    display: none;
+}
 @media print {
-  body * {
-    visibility: hidden;
-  }
-  #receipt-print, #receipt-print * {
-    visibility: visible;
-  }
-  #receipt-print {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    padding: 0;
-    margin: 0;
-    direction: rtl;
-    font-family: 'Arial', sans-serif;
-    color: #000;
-  }
-  .no-print {
-    display: none !important;
-  }
+    .print-only {
+        display: block !important;
+    }
+    body * {
+        visibility: hidden;
+    }
+    .print-only, .print-only * {
+        visibility: visible;
+    }
+    .print-only {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 80mm;
+        padding: 5mm;
+        direction: rtl;
+        font-family: 'Arial', sans-serif;
+        color: #000;
+    }
+    .no-print {
+        display: none !important;
+    }
 }
 
 /* Modals & Overlays */

@@ -229,53 +229,46 @@ ipcMain.handle('db:get-sales-report', (event, filters = {}) => {
 
 // Accurate stats calculation across all records (No LIMIT)
 ipcMain.handle('db:get-reports-stats', (event, filters = {}) => {
-    const { startDate, endDate } = filters;
-    const params = [];
-    let dateFilter = '';
-    
-    if (startDate) {
-        dateFilter += ` AND DATE(s.date) >= DATE(?) `;
-        params.push(startDate);
-    }
-    if (endDate) {
-        dateFilter += ` AND DATE(s.date) <= DATE(?) `;
-        params.push(endDate);
-    }
+    try {
+        const { startDate, endDate } = filters;
+        const params = [];
+        let dateFilter = '';
+        
+        if (startDate) {
+            dateFilter += ` AND DATE(s.date) >= DATE(?) `;
+            params.push(startDate);
+        }
+        if (endDate) {
+            dateFilter += ` AND DATE(s.date) <= DATE(?) `;
+            params.push(endDate);
+        }
 
-    // Sales Stats
-    const salesStmt = db.prepare(`
-        SELECT 
-            COALESCE(SUM(si.price * (si.qty - si.returned_qty)), 0) as total_net_sales,
-            COALESCE(SUM(si.cost_price * (si.qty - si.returned_qty)), 0) as total_net_cogs,
-            COALESCE(SUM(si.price * si.returned_qty), 0) as total_returns
-        FROM sales s
-        JOIN sales_items si ON s.id = si.sale_id
-        WHERE s.status = 'completed' ${dateFilter}
-    `);
-    const salesStats = salesStmt.get(...params);
+        // Sales Stats
+        const salesStmt = db.prepare(`
+            SELECT 
+                COALESCE(SUM(si.price * (si.qty - si.returned_qty)), 0) as total_net_sales,
+                COALESCE(SUM(si.cost_price * (si.qty - si.returned_qty)), 0) as total_net_cogs,
+                COALESCE(SUM(si.price * si.returned_qty), 0) as total_returns
+            FROM sales s
+            JOIN sales_items si ON s.id = si.sale_id
+            WHERE s.status = 'completed' ${dateFilter}
+        `);
+        const salesStats = salesStmt.get(...params);
 
-    // Expenses Stats (Need separate params as dateFilter might use ? which is different for expenses)
-    const expParams = [];
-    let expDateFilter = '';
-    if (startDate) {
-        expDateFilter += ` AND DATE(date) >= DATE(?) `;
-        expParams.push(startDate);
+        const expStmt = db.prepare(`SELECT COALESCE(SUM(amount), 0) as total_expenses FROM expenses WHERE 1=1 ${dateFilter.replace(/s\.date/g, 'date')}`);
+        const expStats = expStmt.get(...params);
+
+        return {
+            totalSales: salesStats.total_net_sales,
+            totalCogs: salesStats.total_net_cogs,
+            totalReturns: salesStats.total_returns,
+            totalExpenses: expStats.total_expenses,
+            netProfit: salesStats.total_net_sales - salesStats.total_net_cogs - expStats.total_expenses
+        };
+    } catch (err) {
+        console.error("Critical error in get-reports-stats:", err);
+        return { totalSales: 0, totalReturns: 0, totalExpenses: 0, totalCogs: 0, netProfit: 0, error: err.message };
     }
-    if (endDate) {
-        expDateFilter += ` AND DATE(date) <= DATE(?) `;
-        expParams.push(endDate);
-    }
-
-    const expStmt = db.prepare(`SELECT COALESCE(SUM(amount), 0) as total_expenses FROM expenses WHERE 1=1 ${expDateFilter}`);
-    const expStats = expStmt.get(...expParams);
-
-    return {
-        totalSales: salesStats.total_net_sales,
-        totalCogs: salesStats.total_net_cogs,
-        totalReturns: salesStats.total_returns,
-        totalExpenses: expStats.total_expenses,
-        netProfit: salesStats.total_net_sales - salesStats.total_net_cogs - expStats.total_expenses
-    };
 });
 
 // Get items for a specific sale (and include sale status)
@@ -507,6 +500,19 @@ ipcMain.handle('db:update-settings', (event, settings) => {
   });
   transaction(settings);
   return { success: true };
+});
+
+// Dangerous: Clear all sales and expenses
+ipcMain.handle('db:clear-transactional-data', () => {
+  const transaction = db.transaction(() => {
+    db.prepare('DELETE FROM sales_items').run();
+    db.prepare('DELETE FROM sales').run();
+    db.prepare('DELETE FROM expenses').run();
+    db.prepare('DELETE FROM inventory_movements').run();
+    // Optional: Reset stock to 0? Or keep? Let's keep stock as is for now.
+    return { success: true };
+  });
+  return transaction();
 });
 
 // Admin Verification

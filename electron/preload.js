@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('api', {
   // Settings
   getSettings: () => ipcRenderer.invoke('db:get-settings'),
   updateSettings: (settings) => ipcRenderer.invoke('db:update-settings', settings),
+  clearTransactionalData: () => ipcRenderer.invoke('db:clear-transactional-data'),
   
   // Expose useful utils if needed
   onScan: (callback) => ipcRenderer.on('scan-barcode', callback),

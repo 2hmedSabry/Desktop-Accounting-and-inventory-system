@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 
 const ReportsScreen = () => {
-    const { isAdmin } = useApp();
+    const { isAdmin, settings } = useApp();
     const [sales, setSales] = useState([]);
     const [expenses, setExpenses] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -150,10 +150,10 @@ const ReportsScreen = () => {
 
     if (!isAdmin) {
         return (
-            <div style={{ textAlign: 'center', padding: '5rem' }}>
-                <h1 style={{ fontSize: '5rem' }}>🔐</h1>
-                <h2>هذه الشاشة للمدير فقط</h2>
-                <p>يرجى تسجيل الدخول كمدير للوصول للتقارير</p>
+            <div style={{ textAlign: 'center', padding: '5rem', background: '#fff', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
+                <h1 style={{ fontSize: '5rem', marginBottom: '1rem' }}>🔐</h1>
+                <h2 style={{ color: '#111827' }}>هذه الشاشة للمدير فقط</h2>
+                <p style={{ color: '#6b7280', marginBottom: '2rem' }}>يرجى تسجيل الدخول كمدير من القائمة الجانبية للوصول للتقارير المالية</p>
             </div>
         );
     }
@@ -244,22 +244,22 @@ const ReportsScreen = () => {
             <div className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
                 <div className="card" style={{ borderRight: '5px solid #10b981', padding: '1.5rem' }}>
                     <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>صافي المبيعات</div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#059669' }}>{stats.totalSales.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small></div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#059669' }}>{stats.totalSales.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>{settings.currency_symbol}</small></div>
                 </div>
 
                 <div className="card" style={{ borderRight: '5px solid #f87171', padding: '1.5rem' }}>
                     <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>إجمالي المرتجعات</div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#dc2626' }}>{stats.totalReturns.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small></div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#dc2626' }}>{stats.totalReturns.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>{settings.currency_symbol}</small></div>
                 </div>
 
                 <div className="card" style={{ borderRight: '5px solid #ef4444', padding: '1.5rem' }}>
                     <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>إجمالي المصروفات</div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#dc2626' }}>{stats.totalExpenses.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small></div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#dc2626' }}>{stats.totalExpenses.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>{settings.currency_symbol}</small></div>
                 </div>
 
                 <div className="card" style={{ borderRight: '5px solid #f59e0b', padding: '1.5rem' }}>
                     <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>تكلفة البضاعة</div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#d97706' }}>{stats.totalCogs.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small></div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '900', color: '#d97706' }}>{stats.totalCogs.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>{settings.currency_symbol}</small></div>
                 </div>
 
                 <div className="card" style={{ 
@@ -269,7 +269,7 @@ const ReportsScreen = () => {
                 }}>
                     <div style={{ color: '#6b7280', fontSize: '0.9rem', marginBottom: '0.5rem' }}>صافي الربح</div>
                     <div style={{ fontSize: '1.5rem', fontWeight: '900', color: stats.netProfit >= 0 ? '#059669' : '#dc2626' }}>
-                        {stats.netProfit.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>ج.م</small>
+                        {stats.netProfit.toFixed(2)} <small style={{ fontSize: '0.8rem' }}>{settings.currency_symbol}</small>
                     </div>
                 </div>
             </div>
@@ -296,7 +296,7 @@ const ReportsScreen = () => {
                                     <tr key={s.id} onClick={() => handleSaleClick(s)} style={{ cursor: 'pointer' }} className="hover-row">
                                         <td>#{s.id}</td>
                                         <td style={{ fontSize: '0.85rem' }}>{new Date(s.date).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}</td>
-                                        <td style={{ fontWeight: 'bold', color: '#10b981' }}>{s.net_total.toFixed(2)} ج.م</td>
+                                        <td style={{ fontWeight: 'bold', color: '#10b981' }}>{s.net_total.toFixed(2)} {settings.currency_symbol}</td>
                                         <td>
                                             {s.has_returns > 0 && <span className="badge" style={{ backgroundColor: '#fef3c7', color: '#92400e' }}>بها مرتجع</span>}
                                         </td>
@@ -325,7 +325,7 @@ const ReportsScreen = () => {
                                     <tr key={e.id}>
                                         <td>{e.title}</td>
                                         <td style={{ fontSize: '0.85rem' }}>{new Date(e.date).toLocaleDateString('ar-EG')}</td>
-                                        <td style={{ fontWeight: 'bold', color: '#ef4444' }}>{e.amount.toFixed(2)} ج.م</td>
+                                        <td style={{ fontWeight: 'bold', color: '#ef4444' }}>{e.amount.toFixed(2)} {settings.currency_symbol}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -387,8 +387,8 @@ const ReportsScreen = () => {
 
                         <div style={{ marginTop: '2rem', textAlign: 'left', borderTop: '2px dashed #eee', paddingTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                             <div>
-                                <div style={{ fontSize: '1.2rem' }}>إجمالي الفاتورة (قبل المرتجع): <strong>{(selectedSale?.gross_total || 0).toFixed(2)} ج.م</strong></div>
-                                <div style={{ fontSize: '1.5rem', color: '#10b981' }}>الإجمالي الصافي الحالي: <strong>{(selectedSale?.net_total || 0).toFixed(2)} ج.م</strong></div>
+                                <div style={{ fontSize: '1.2rem' }}>إجمالي الفاتورة (قبل المرتجع): <strong>{(selectedSale?.gross_total || 0).toFixed(2)} {settings.currency_symbol}</strong></div>
+                                <div style={{ fontSize: '1.5rem', color: '#10b981' }}>الإجمالي الصافي الحالي: <strong>{(selectedSale?.net_total || 0).toFixed(2)} {settings.currency_symbol}</strong></div>
                             </div>
                             
                             {selectedSale?.status !== 'cancelled' && (

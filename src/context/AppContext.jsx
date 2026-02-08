@@ -8,6 +8,12 @@ export const AppProvider = ({ children }) => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState('employee'); // 'employee' or 'admin'
+  const [settings, setSettings] = useState({
+    currency_symbol: 'ج.م',
+    low_stock_threshold: 5,
+    store_logo: '',
+    store_name: 'اسم المحل'
+  });
 
   // Load products on mount
   const refreshProducts = async () => {
@@ -24,8 +30,24 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  const refreshSettings = async () => {
+    try {
+      const data = await window.api.getSettings();
+      if (data) {
+        setSettings(prev => ({
+          ...prev,
+          ...data,
+          low_stock_threshold: Number(data.low_stock_threshold || 5)
+        }));
+      }
+    } catch (err) {
+      console.error("Failed to load settings", err);
+    }
+  };
+
   useEffect(() => {
     refreshProducts();
+    refreshSettings();
   }, []);
 
   // Cart Functions
@@ -160,7 +182,9 @@ export const AppProvider = ({ children }) => {
       userRole,
       isAdmin: userRole === 'admin',
       login,
-      logout
+      logout,
+      settings,
+      refreshSettings
     }}>
       {children}
     </AppContext.Provider>

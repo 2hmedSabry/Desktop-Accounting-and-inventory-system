@@ -2,8 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 
 const InventoryScreen = () => {
-    const { products, refreshProducts } = useApp();
+    const { products, refreshProducts, isAdmin } = useApp();
     const [movements, setMovements] = useState([]);
+
+    if (!isAdmin) {
+        return (
+          <div style={{ textAlign: 'center', padding: '5rem', background: '#fff', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
+            <h1 style={{ fontSize: '5rem', marginBottom: '1rem' }}>🔐</h1>
+            <h2 style={{ color: '#111827' }}>هذه الشاشة للمدير فقط</h2>
+            <p style={{ color: '#6b7280', marginBottom: '2rem' }}>يرجى تسجيل الدخول كمدير من القائمة الجانبية للوصول لحركات المخزن</p>
+          </div>
+        );
+    }
     const [loading, setLoading] = useState(true);
     const [formData, setFormData] = useState({
         product_id: '',

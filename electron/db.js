@@ -99,8 +99,20 @@ const initDb = () => {
   // Migration: Add status to sales for cancellation (completed, cancelled)
   try { db.prepare("ALTER TABLE sales ADD COLUMN status TEXT DEFAULT 'completed'").run(); } catch(e) {}
 
-  // Ensure admin password setting exists
-  try { db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('admin_password', '1234')").run(); } catch(e) {}
+    // Ensure default settings exist
+    const defaultSettings = [
+      ['store_name', 'اسم المحل'],
+      ['store_address', 'العنوان'],
+      ['store_phone', '01000000000'],
+      ['receipt_footer', 'شكراً لزيارتكم!'],
+      ['admin_password', '1234'],
+      ['currency_symbol', 'ج.م'],
+      ['low_stock_threshold', '5'],
+      ['store_logo', '']
+    ];
+
+    const insertSetting = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)");
+    defaultSettings.forEach(([key, val]) => insertSetting.run(key, val));
 };
 
 initDb();

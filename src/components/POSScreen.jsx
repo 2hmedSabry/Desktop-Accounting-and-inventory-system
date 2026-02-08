@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 
 const POSScreen = () => {
-  const { products, refreshProducts } = useApp();
+  const { products, refreshProducts, settings, isAdmin } = useApp();
   
   // Search State
   const [searchTerm, setSearchTerm] = useState('');
@@ -15,12 +15,6 @@ const POSScreen = () => {
   const [discountType, setDiscountType] = useState('amount'); // 'amount' or 'percent'
   const [lastSale, setLastSale] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
-  const [storeSettings, setStoreSettings] = useState({
-    store_name: 'اسم المحل',
-    store_address: '',
-    store_phone: '',
-    receipt_footer: 'شكراً لزيارتكم!'
-  });
 
   // Return Mode State
   const [returnInvoiceId, setReturnInvoiceId] = useState('');
@@ -65,13 +59,7 @@ const POSScreen = () => {
   // Auto-focus search on mount
   useEffect(() => {
     searchInputRef.current?.focus();
-    loadSettings();
   }, []);
-
-  const loadSettings = async () => {
-    const data = await window.api.getSettings();
-    if (data) setStoreSettings(data);
-  };
 
   // Calculate Totals
   const subtotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
@@ -173,7 +161,7 @@ const POSScreen = () => {
       alert('⚠️ السلة فارغة!');
       return;
     }
-    if (!window.confirm(`💰 تأكيد البيع نقداً\n\nالمبلغ المطلوب: ${total.toFixed(2)} ج.م\n\nهل تريد المتابعة؟`)) {
+    if (!window.confirm(`💰 تأكيد البيع نقداً\n\nالمبلغ المطلوب: ${total.toFixed(2)} ${settings.currency_symbol}\n\nهل تريد المتابعة؟`)) {
       return;
     }
     try {
@@ -220,6 +208,10 @@ const POSScreen = () => {
   // Return Functions
   const handleReturnSearch = async (e) => {
     e.preventDefault();
+    if (!isAdmin) {
+      alert('🔐 عذراً، عملية المرتجع متاحة للمدير فقط');
+      return;
+    }
     if (!returnInvoiceId) return;
     setReturnLoading(true);
     try {
@@ -332,20 +324,38 @@ const POSScreen = () => {
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {searchResults.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                {searchResults.map(product => (
-                  <div key={product.id} onClick={() => addToCart(product)} className="hover-row" style={{ padding: '0.6rem', border: '1px solid #e5e7eb', borderRadius: '6px', cursor: 'pointer', background: '#fff' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <div style={{ flex: 1 }}>
-                        <strong style={{ color: '#111827' }}>{product.name}</strong>
-                        <div style={{ fontSize: '0.75rem', color: '#6b7280' }}>
-                          <span className="badge">{product.barcode}</span>
-                          <span style={{ marginRight: '0.5rem', color: product.stock_qty <= 5 ? '#ef4444' : '#10b981' }}>• {product.stock_qty}</span>
+                {searchResults.map(product => {
+                  const isLowStock = product.stock_qty <= (product.min_stock_level || settings.low_stock_threshold);
+                  return (
+                    <div key={product.id} onClick={() => addToCart(product)} className="hover-row" style={{ 
+                      padding: '0.6rem', 
+                      border: isLowStock ? '1px solid #fca5a5' : '1px solid #e5e7eb', 
+                      borderRadius: '6px', 
+                      cursor: 'pointer', 
+                      background: isLowStock ? '#fef2f2' : '#fff' 
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <div style={{ flex: 1 }}>
+                          <strong style={{ color: '#111827' }}>{product.name}</strong>
+                          <div style={{ fontSize: '0.75rem', color: '#6b7280' }}>
+                            <span className="badge">{product.barcode}</span>
+                            <span style={{ 
+                              marginRight: '0.5rem', 
+                              backgroundColor: isLowStock ? '#fee2e2' : '#f3f4f6',
+                              color: isLowStock ? '#dc2626' : '#6b7280',
+                              padding: '2px 6px',
+                              borderRadius: '4px',
+                              fontWeight: isLowStock ? 'bold' : 'normal'
+                            }}>
+                              {isLowStock ? '⚠️ ' : ''}المخزون: {product.stock_qty}
+                            </span>
+                          </div>
                         </div>
+                        <strong style={{ color: '#10b981' }}>{product.sell_price} {settings.currency_symbol}</strong>
                       </div>
-                      <strong style={{ color: '#10b981' }}>{product.sell_price} ج</strong>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div style={{ textAlign: 'center', padding: '2rem', color: '#9ca3af' }}>🔍 ابحث عن منتج بالاسم أو الباركود</div>
@@ -369,7 +379,7 @@ const POSScreen = () => {
                     <input type="number" value={item.qty} onChange={(e) => updateQty(item.id, parseInt(e.target.value) || 0)} style={{ width: '40px', textAlign: 'center', border: '1px solid #ddd' }} />
                     <button onClick={() => updateQty(item.id, item.qty + 1)} className="btn-icon">+</button>
                   </div>
-                  <strong style={{ color: '#10b981' }}>{(item.price * item.qty).toFixed(2)} ج</strong>
+                  <strong style={{ color: '#10b981' }}>{(item.price * item.qty).toFixed(2)} {settings.currency_symbol}</strong>
                 </div>
               </div>
             ))}
@@ -378,12 +388,12 @@ const POSScreen = () => {
           <div style={{ background: '#f3f4f6', padding: '0.75rem', borderRadius: '6px' }}>
              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                 <span>الإجمالي:</span>
-                <span>{subtotal.toFixed(2)} ج.م</span>
+                <span>{subtotal.toFixed(2)} {settings.currency_symbol}</span>
              </div>
              <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
                 <input type="number" placeholder="الخصم" value={discount} onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)} className="input" style={{ flex: 1, margin: 0 }} />
                 <select value={discountType} onChange={(e) => setDiscountType(e.target.value)} className="input" style={{ width: '80px', margin: 0 }}>
-                  <option value="amount">ج.م</option>
+                  <option value="amount">{settings.currency_symbol}</option>
                   <option value="percent">%</option>
                 </select>
              </div>
@@ -454,10 +464,14 @@ const POSScreen = () => {
               <h3 style={{ textAlign: 'center' }}>📄 معاينة الفاتورة</h3>
               <div id="receipt-preview" style={{ background: '#fff', padding: '15px', border: '1px solid #ddd', fontFamily: 'monospace' }}>
                  <div style={{ textAlign: 'center' }}>
-                    <strong>{storeSettings.store_name}</strong>
-                    <p>{storeSettings.store_address}</p>
-                    <p>#{lastSale.saleId}</p>
-                    <hr/>
+                     {settings.store_logo && (
+                       <img src={settings.store_logo} alt="Logo" style={{ maxWidth: '60px', marginBottom: '10px' }} />
+                     )}
+                     <br/>
+                     <strong>{settings.store_name}</strong>
+                     <p>{settings.store_address}</p>
+                     <p>#{lastSale.saleId}</p>
+                     <hr/>
                  </div>
                  {lastSale.items.map((item, i) => (
                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -468,7 +482,7 @@ const POSScreen = () => {
                  <hr/>
                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
                     <span>الإجمالي:</span>
-                    <span>{lastSale.total.toFixed(2)} ج.م</span>
+                    <span>{lastSale.total.toFixed(2)} {settings.currency_symbol}</span>
                  </div>
               </div>
               <div style={{ display: 'flex', gap: '10px', marginTop: '1rem' }}>
@@ -483,18 +497,22 @@ const POSScreen = () => {
       <div id="receipt-print" style={{ display: 'none' }}>
         {lastSale && (
           <div style={{ textAlign: 'center', width: '80mm', direction: 'rtl' }}>
-            <h2>{storeSettings.store_name}</h2>
+            {settings.store_logo && (
+              <img src={settings.store_logo} alt="Logo" style={{ maxWidth: '50mm', marginBottom: '5mm' }} />
+            )}
+            <h2>{settings.store_name}</h2>
             <p>فاتورة مبيعات #{lastSale.saleId}</p>
+            <p>{settings.store_address}</p>
             <hr/>
             {lastSale.items.map((it, idx) => (
-              <div key={idx} style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px' }}>
                 <span>{it.name} x {it.qty}</span>
                 <span>{(it.price * it.qty).toFixed(2)}</span>
               </div>
             ))}
             <hr/>
-            <h3>المطلوب: {lastSale.total.toFixed(2)} ج.م</h3>
-            <p>{storeSettings.receipt_footer}</p>
+            <h3 style={{ fontSize: '18px' }}>المطلوب: {lastSale.total.toFixed(2)} {settings.currency_symbol}</h3>
+            <p>{settings.receipt_footer}</p>
           </div>
         )}
       </div>
